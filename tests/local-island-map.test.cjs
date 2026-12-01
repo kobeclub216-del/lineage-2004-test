@@ -1,0 +1,38 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+require('../v182-p05-windows/assets/local-island-map.js');
+require('../v182-p05-windows/assets/script-2.js');
+
+test('DIR offsets, eight outgoing flags and covered blocks follow the viewer export',()=>{
+ const {blockStart,collision}=lineageIslandMap;
+ assert.equal(blockStart('7fff'),32704);
+ assert.equal(blockStart('8000'),32768);
+ const rows=Array.from({length:64},()=>Array(192).fill(255));
+ const x=32710,y=32776;
+ const blocks={'7fff8000':'seg','80018000':'s32'};
+ const steps=[[0,1], [0,-1], [-1,0], [1,0], [-1,1], [-1,-1], [1,-1], [1,1]];
+ for(const [index,[dx,dy]] of steps.entries()){
+  rows[8][6]=1<<index;
+  const map=collision(rows.map(row=>row.join(',')).join('\n'),blocks);
+  assert.equal(map.canWalk(32768,y),false);
+  for(const [target,[tx,ty]] of steps.entries())
+   assert.equal(map.canStep(x,y,x+tx,y+ty),index===target);
+  const player=new TalkingIslandMovementController({...map,scene:{},project(){}});
+  player.spawn(x,y);
+  assert.ok(player.moveTo(x+dx,y+dy));
+  assert.ok(player.step());
+  assert.deepEqual(player.position,{x:x+dx,y:y+dy});
+ }
+ assert.throws(()=>collision('255',blocks),/does not match/);
+});
+
+test('local slice manifest validates crop bounds and paths without deriving collision',()=>{
+ const manifest={schemaVersion:1,mapId:0,width:16035,height:8017,
+  tiles:[{path:'tiles/4_0.png',x:4096,y:0,width:1024,height:1024}]};
+ assert.equal(lineageIslandMap.slices(manifest).length,1);
+ manifest.tiles[0].x=16000;
+ assert.throws(()=>lineageIslandMap.slices(manifest),/Invalid map slice/);
+ manifest.tiles[0].x=0;
+ manifest.tiles[0].path='../4_0.png';
+ assert.throws(()=>lineageIslandMap.slices(manifest),/Invalid map slice/);
+});

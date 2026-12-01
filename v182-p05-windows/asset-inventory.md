@@ -35,6 +35,12 @@ python tools/index-lineage-assets.py path/to/assets.zip path/to/loose-assets --e
 
 ## 跨版本素材與格式
 
+### 說話之島全圖
+
+在 `Start.html` 的「本機動畫素材（開發）」展開「說話之島全圖檢視」，選已解壓的 `map0-scene-preview.zip` 資料夾。支援全圖、原始比例、拖曳與滾輪縮放。65 張切片是合成圖，清單中的 64 個 S32／SEG 條目是來源覆蓋資訊。原始圖片留在本機。
+
+`assets/local-island-map.js` 採用 L1MapViewer `364fcff` 的區塊世界座標與 DIR 方向位元，僅在取得與選定區塊匹配的方向表時提供通行判定。現有全圖包仍缺世界座標與圖片像素的校準、對應的完整方向表及獨立物件層，因此全圖入口只開放鏡頭檢視。現有村莊場景繼續使用它原有的移動、互動與碰撞。
+
 ### 歷史怪物數值與本機地圖收集
 
 新版 `tools/windows-decode-maps.bat` 使用 Python 3 與已安裝的 L1MapViewer。雙擊後選原本的 ZIP，或取消 ZIP 選擇後選解壓資料夾，再選 L1MapViewer 執行檔。桌面輸出包含完整格式分類、ID 0 和 4 的 PNG、方向通行表及個別記錄。Python 命令可用 `--ids` 指定其他地圖。

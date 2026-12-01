@@ -1,0 +1,56 @@
+(function(root){
+ 'use strict';
+ const key=(x,y)=>x+','+y;
+ const directions=new Map([
+  ['0,1',1],['0,-1',2],['-1,0',4],['1,0',8],
+  ['-1,1',16],['-1,-1',32],['1,-1',64],['1,1',128],
+ ]);
+ // L1MapViewer 364fcff, L1MapSeg and export-passability --dir.
+ function blockStart(hex){
+  if(!/^[0-9a-f]{4}$/i.test(hex))throw Error('Invalid map block coordinate');
+  return (parseInt(hex,16)-0x7fff)*64+0x7fff-63;
+ }
+ function collision(text,blocks){
+  const coordinates=Object.keys(blocks).map(id=>{
+   if(!/^[0-9a-f]{8}$/i.test(id))throw Error('Invalid block ID');
+   return [blockStart(id.slice(0,4)),blockStart(id.slice(4))];
+  });
+  if(!coordinates.length)throw Error('Missing map blocks');
+  const minX=Math.min(...coordinates.map(p=>p[0])),minY=Math.min(...coordinates.map(p=>p[1]));
+  const maxX=Math.max(...coordinates.map(p=>p[0]))+64,maxY=Math.max(...coordinates.map(p=>p[1]))+64;
+  const coverage=new Set(coordinates.map(([x,y])=>key(x,y)));
+  const rows=text.trim().split(/\r?\n/).map(row=>row.split(',').map(value=>{
+   if(!/^\d+$/.test(value.trim()))throw Error('Invalid directional cell');
+   const n=Number(value);
+   if(!Number.isSafeInteger(n))throw Error('Invalid directional cell');
+   return n&255;
+  }));
+  if(rows.length!==maxY-minY||rows.some(row=>row.length!==maxX-minX))
+   throw Error('Directional table does not match selected blocks');
+  function at(x,y){
+   if(!Number.isInteger(x)||!Number.isInteger(y)||x<minX||x>=maxX||y<minY||y>=maxY)return 0;
+   const bx=minX+Math.floor((x-minX)/64)*64,by=minY+Math.floor((y-minY)/64)*64;
+   return coverage.has(key(bx,by))?rows[y-minY][x-minX]:0;
+  }
+  return {bounds:{minX,minY,maxX,maxY},canWalk(x,y){return at(x,y)!==0;},
+   canStep(x,y,nx,ny){
+    const bit=directions.get(key(nx-x,ny-y));
+    return Boolean(bit&&at(nx,ny)&&(at(x,y)&bit));
+   }};
+ }
+ function slices(manifest){
+  if(manifest.schemaVersion!==1||manifest.mapId!==0||
+     ![manifest.width,manifest.height].every(n=>Number.isSafeInteger(n)&&n>0)||
+     !Array.isArray(manifest.tiles)||!manifest.tiles.length)throw Error('Invalid Map 0 manifest');
+  const paths=new Set();
+  return manifest.tiles.map(tile=>{
+   const {path,x,y,width,height}=tile;
+   if(!/^tiles\/\d+_\d+\.png$/.test(path)||paths.has(path)||
+      ![x,y,width,height].every(Number.isSafeInteger)||x<0||y<0||width<1||height<1||
+      x+width>manifest.width||y+height>manifest.height)throw Error('Invalid map slice: '+path);
+   paths.add(path);
+   return tile;
+  });
+ }
+ root.lineageIslandMap={blockStart,collision,slices};
+})(globalThis);

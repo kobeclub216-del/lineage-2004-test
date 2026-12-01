@@ -1196,6 +1196,11 @@ body.a17r-world #c{height:0;aspect-ratio:auto}
  const panel=document.createElement('details');panel.style.cssText='position:fixed;top:4px;right:4px;z-index:2147483641;background:#20271f;color:#e7dfc8;padding:6px;max-width:320px';
  panel.innerHTML='<summary>本機動畫素材（開發）</summary><label>選擇人物或 NPC 素材資料夾 <input type="file" webkitdirectory multiple></label><output aria-live="polite"></output><button type="button">停用本機素材</button>';
  document.body.append(panel);
+ const islandLink=document.createElement('a');
+ islandLink.href='./Island-Map.html';
+ islandLink.textContent='說話之島全圖檢視';
+ islandLink.style.cssText='display:block;color:inherit';
+ panel.append(islandLink);
  const input=panel.querySelector('input'),status=panel.querySelector('output');
  const clear=panel.querySelector('button');
  input.onchange=async()=>{
