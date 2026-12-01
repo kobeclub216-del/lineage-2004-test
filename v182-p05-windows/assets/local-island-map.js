@@ -24,6 +24,19 @@
    },
   };
  }
+ function calibrate(first,second,tolerance=1){
+  const points=[first,second];
+  if(points.some(p=>![p.worldX,p.worldY].every(Number.isSafeInteger)||
+    ![p.pixelX,p.pixelY].every(Number.isFinite)))throw Error('對位點格式錯誤');
+  const dx=second.worldX-first.worldX,dy=second.worldY-first.worldY;
+  const a=24*(dx+dy),b=12*(dy-dx);
+  const u=second.pixelX-first.pixelX,v=second.pixelY-first.pixelY;
+  if(a*a+b*b<96*96)throw Error('對位點距離太近');
+  const scale=(a*u+b*v)/(a*a+b*b);
+  if(scale<=0||Math.hypot(u-a*scale,v-b*scale)>tolerance)
+   throw Error('兩點與 Classic 投影不符，請重新確認座標');
+  return {...first,scale};
+ }
  function collision(text,blocks){
   const coordinates=Object.keys(blocks).map(id=>{
    if(!/^[0-9a-f]{8}$/i.test(id))throw Error('Invalid block ID');
@@ -66,5 +79,5 @@
    return tile;
   });
  }
- root.lineageIslandMap={blockStart,collision,slices,projection};
+ root.lineageIslandMap={blockStart,collision,slices,projection,calibrate};
 })(globalThis);

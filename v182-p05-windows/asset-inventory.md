@@ -37,6 +37,12 @@ python tools/index-lineage-assets.py path/to/assets.zip path/to/loose-assets --e
 
 ### 說話之島全圖
 
+Windows 實際輸出的 `map0-verified-collision.zip` 可解壓後直接使用 `island-blocks.json` 與 `passability.txt`。64 格區塊識別碼與 65 張切片的來源清單一致。方向表範圍為 X 32256～32767、Y 32768～33279。用既有尋路控制器實跑 284 組不同方向的相鄰區塊交界，共掃到 22,082 條可通行跨區塊步。DIR 按來源方向判定，保留匯出表中的不對稱方向。
+
+全圖頁可輸入兩個已知世界格並各點一次圖上對應像素，計算統一縮放與位置，再啟動藍點尋路。兩點須來自同一張圖，第一點作為起點。先前的對位 JSON 也可沿用。現有附件未附已核實的地標對照。
+
+Layer4 的 45,243 筆物件紀錄提供群組、半格 X、Y、幀層序與圖磚索引。遮擋仍須對應透明圖磚與個別物件的繪製錨點，合成 PNG 無法提供角色前後所需的圖層。
+
 雙擊 `tools/windows-island-collision.bat`，選既有本機 ZIP 與 L1MapViewer。工具將 15 個 S32 與 49 個 SEG 放入同一資料夾並呼叫 `export-passability --dir`，同座標重複檔採 S32 優先。桌面輸出包含 `0/passability.txt`、`0/island-blocks.json` 及 S32 的 Layer4／Layer8 診斷資料。
 
 全圖入口支援一次選取上述兩檔與 `island-alignment.json` 的通行測試。對位檔欄位為 `mapId`、`width`、`height`、`worldX`、`worldY`、`pixelX`、`pixelY`、`scale`。世界格與對應像素須來自同一次 PNG 匯出，該格也作為測試起點。Classic 公式每增加一格世界 X，像素位移是 `(+24,-12)`，世界 Y 則是 `(+24,+12)`，再乘匯出縮放。原始包的像素原點與縮放尚未記錄。

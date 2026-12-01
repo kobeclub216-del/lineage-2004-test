@@ -5,6 +5,8 @@ const canvas=document.getElementById('islandCanvas');
 const context=canvas.getContext('2d');
 let map, tiles=[], scale=1, x=0, y=0, drag;
 let walker, walkProjection, walkTimer;
+let walkCollision, marks=[], pendingMark;
+const calibration=document.getElementById('islandCalibration');
 
 function draw(){
  context.clearRect(0,0,canvas.width,canvas.height);
@@ -47,7 +49,7 @@ input.onchange=async()=>{
   }
   for(const tile of tiles)tile.image.close();
   clearInterval(walkTimer);
-  walker=null;tiles=next;map=candidate;
+  walker=null;walkCollision=null;marks=[];pendingMark=null;calibration.hidden=true;tiles=next;map=candidate;
   center(fit());
   const blocks=Object.keys(map.coverage?.selected??{}).length;
   statusLine.textContent='已載入 '+tiles.length+' 張切片，來源清單有 '+blocks+' 個區塊。此圖層使用圖片座標。';
@@ -67,33 +69,54 @@ document.getElementById('islandWalk').onchange=async event=>{
    return files.get(name).text();
   }
   const [blockText,dirText,anchorText]=await Promise.all([
-   read('island-blocks.json'),read('passability.txt'),read('island-alignment.json'),
+   read('island-blocks.json'),read('passability.txt'),files.has('island-alignment.json')?read('island-alignment.json'):null,
   ]);
   const {mapId,blocks}=JSON.parse(blockText);
-  const anchor=JSON.parse(anchorText);
   const expected=map.coverage?.selected??{};
   if(mapId!==0||Object.keys(expected).length!==64||Object.keys(blocks).length!==64||
      Object.keys(blocks).some(id=>blocks[id]!==expected[id]))
    throw Error('通行表的區塊與圖像來源不符');
-  if(anchor.mapId!==0||anchor.width!==map.width||anchor.height!==map.height)
+  const anchor=anchorText?JSON.parse(anchorText):null;
+  if(anchor&&(anchor.mapId!==0||anchor.width!==map.width||anchor.height!==map.height))
    throw Error('對位資料與圖片輸出不符');
-  const collision=lineageIslandMap.collision(dirText,blocks);
-  const project=lineageIslandMap.projection(anchor);
-  const next=new TalkingIslandMovementController({...collision,scene:map,project:project.project,maxNodes:100000});
-  next.spawn(anchor.worldX,anchor.worldY);
+  walkCollision=lineageIslandMap.collision(dirText,blocks);
   clearInterval(walkTimer);
-  walker=next;walkProjection=project;
-  scale=Math.min(2,Math.max(fit(),1));
-  function follow(){
-   const p=project.project(walker.position.x,walker.position.y);
-   x=canvas.width/2-p.x*scale;y=canvas.height/2-p.y*scale;
-   draw();
-  }
-  follow();
-  walkTimer=setInterval(()=>{if(walker.step())follow();},150);
-  statusLine.textContent='通行測試｜點地面尋路。藍點代表測試角色。';
+  walker=null;marks=[];pendingMark=null;calibration.hidden=false;
+  draw();
+  if(anchor)startWalk(anchor);
+  else statusLine.textContent='64 區塊通行表已載入，請選兩個已知對位點。';
  }catch(error){statusLine.textContent=error.message;}
  finally{field.disabled=false;}
+};
+function startWalk(anchor){
+ const project=lineageIslandMap.projection(anchor);
+ const next=new TalkingIslandMovementController({...walkCollision,scene:map,project:project.project,maxNodes:100000});
+ next.spawn(anchor.worldX,anchor.worldY);
+ clearInterval(walkTimer);
+ walker=next;walkProjection=project;
+ scale=Math.min(2,Math.max(fit(),1));
+ function follow(){
+  const p=project.project(walker.position.x,walker.position.y);
+  x=canvas.width/2-p.x*scale;y=canvas.height/2-p.y*scale;
+  draw();
+ }
+ follow();
+ walkTimer=setInterval(()=>{if(walker.step())follow();},150);
+ statusLine.textContent='通行測試｜點地面尋路。藍點代表測試角色。';
+}
+document.getElementById('islandMark').onclick=()=>{
+ const worldX=document.getElementById('islandWorldX').valueAsNumber;
+ const worldY=document.getElementById('islandWorldY').valueAsNumber;
+ if(!walkCollision?.canWalk(worldX,worldY)){
+  statusLine.textContent='請輸入可行走的整數世界格。';
+  return;
+ }
+ pendingMark={worldX,worldY};
+ statusLine.textContent='請點選地圖上對應的位置。';
+};
+document.getElementById('islandResetMarks').onclick=()=>{
+ marks=[];pendingMark=null;
+ statusLine.textContent='對位點已清除。';
 };
 document.getElementById('islandFit').onclick=()=>{if(map)center(fit());};
 document.getElementById('islandZoom').onclick=()=>center(1);
@@ -113,8 +136,19 @@ canvas.onpointermove=event=>{
  x+=next[0]-drag.point[0];y+=next[1]-drag.point[1];drag.point=next;draw();
 };
 canvas.onpointerup=event=>{
- if(drag?.id!==event.pointerId||drag.moved||!walker)return;
+ if(drag?.id!==event.pointerId||drag.moved)return;
  const [px,py]=point(event);
+ if(pendingMark){
+  const pixelX=(px-x)/scale,pixelY=(py-y)/scale;
+  if(pixelX<0||pixelX>=map.width||pixelY<0||pixelY>=map.height)return;
+  marks.push({...pendingMark,pixelX,pixelY});pendingMark=null;
+  if(marks.length===1){statusLine.textContent='已記錄第一點，請選第二點。';return;}
+  try{startWalk(lineageIslandMap.calibrate(...marks,Math.max(1,1/scale)));}
+  catch(error){statusLine.textContent=error.message;}
+  marks=[];
+  return;
+ }
+ if(!walker)return;
  const cell=walkProjection.pick((px-x)/scale,(py-y)/scale);
  if(!walker.moveTo(cell.x,cell.y))statusLine.textContent='此格無法到達。';
 };

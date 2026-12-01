@@ -11,6 +11,16 @@ test('Classic export projection round trips both world axes at PNG scale',()=>{
  assert.throws(()=>lineageIslandMap.projection({scale:0}),/Invalid/);
 });
 
+test('two known landmarks recover PNG scale and reject inconsistent orientations',()=>{
+ const first={worldX:32500,worldY:32900,pixelX:6000,pixelY:4000};
+ const second={worldX:32508,worldY:32904,pixelX:6144,pixelY:3976};
+ const anchor=lineageIslandMap.calibrate(first,second);
+ assert.equal(anchor.scale,0.5);
+ assert.deepEqual(lineageIslandMap.projection(anchor).project(32508,32904),{x:6144,y:3976});
+ assert.throws(()=>lineageIslandMap.calibrate(first,{...second,pixelY:4024}),/投影不符/);
+ assert.throws(()=>lineageIslandMap.calibrate(first,first),/距離太近/);
+});
+
 test('DIR offsets, eight outgoing flags and covered blocks follow the viewer export',()=>{
  const {blockStart,collision}=lineageIslandMap;
  assert.equal(blockStart('7fff'),32704);

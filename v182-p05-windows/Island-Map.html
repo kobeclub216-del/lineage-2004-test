@@ -6,7 +6,14 @@
 <h1>說話之島地圖檢視</h1>
 <p><a href="./Start.html">返回遊戲入口</a></p>
 <label>選擇已解壓的地圖資料夾 <input id="islandFiles" type="file" webkitdirectory multiple></label>
-<label>載入通行表、區塊清單與對位資料 <input id="islandWalk" type="file" multiple accept=".json,.txt"></label>
+<label>載入通行表與區塊清單（可同時選取對位檔） <input id="islandWalk" type="file" multiple accept=".json,.txt"></label>
+<div id="islandCalibration" hidden>
+ <p>輸入兩個已知世界格，每輸入一次就點圖上對應位置。</p>
+ <label>世界 X <input id="islandWorldX" type="number" step="1"></label>
+ <label>世界 Y <input id="islandWorldY" type="number" step="1"></label>
+ <button id="islandMark" type="button">選取對位點</button>
+ <button id="islandResetMarks" type="button">重設對位點</button>
+</div>
 <button id="islandFit" type="button">全圖</button>
 <button id="islandZoom" type="button">原始比例</button>
 <p id="islandStatus" role="status">拖曳移動鏡頭，滾輪縮放。</p>
