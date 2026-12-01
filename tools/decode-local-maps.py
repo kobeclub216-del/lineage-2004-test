@@ -49,7 +49,7 @@ def catalog(manifest):
             'unassigned': unassigned, 'tilePairs': manifest['tilePairs']}
 
 
-def decode(source, output, viewer, ids, block_box=None, gui=False):
+def decode(source, output, viewer, ids, block_box=None, gui=False, island=False):
     if output.exists() and (output / 'viewer-input').exists():
         raise ValueError('Choose a new output directory for this run')
     output.mkdir(parents=True, exist_ok=True)
@@ -112,7 +112,10 @@ def decode(source, output, viewer, ids, block_box=None, gui=False):
                             row['outsideRegion'] += 1
                             continue
                         is_seg = filename.endswith('.seg')
-                        dest = (seg_folder if is_seg else folder) / filename
+                        if island and is_seg and (folder / (filename[:-4]+'.s32')).exists():
+                            row['ignoredBlocks'].append(name)
+                            continue
+                        dest = (seg_folder if is_seg and not island else folder) / filename
                         if dest.exists():
                             raise ValueError(f'Duplicate block: {filename}')
                         copy(name, dest)
@@ -120,14 +123,21 @@ def decode(source, output, viewer, ids, block_box=None, gui=False):
                     if not (row['selectedBlocks'] or row['selectedSeg']):
                         row['reason'] = 'No standard blocks in selected region'
                         continue
+                    if island:
+                        blocks = {Path(name).stem:name.rsplit('.',1)[1]
+                                  for name in row['selectedSeg'] + row['selectedBlocks']}
+                        if len(blocks)!=64 or len(row['selectedBlocks'])!=15 or len(row['selectedSeg'])!=49:
+                            raise ValueError('Expected 64 distinct Map 0 blocks (15 S32 and 49 SEG)')
+                        (target / 'island-blocks.json').write_text(
+                            json.dumps({'mapId':0,'blocks':blocks}, indent=2), encoding='utf-8')
                     errors = {}
                     jobs = []
-                    if row['selectedBlocks']:
+                    if island or row['selectedBlocks']:
                         row['viewerFolder'] = folder.relative_to(output).as_posix()
                         jobs.append((folder, 'export-passability', 'passability.txt', ['--dir']))
-                        if not gui:
+                        if not gui and not island:
                             jobs.append((folder, 'export-fullmap', 'map.png', ['--max-size', '4096']))
-                    if row['selectedSeg']:
+                    if row['selectedSeg'] and not island:
                         jobs.append((seg_folder, 'export-passability', 'seg-passability.txt', ['--dir']))
                     for job_folder, command, filename, flags in jobs:
                         artifact = target / filename
@@ -147,7 +157,23 @@ def decode(source, output, viewer, ids, block_box=None, gui=False):
                     row['status'] = 'failed' if errors else 'exported'
                     if errors:
                         row['errors'] = errors
-                    if gui and row['selectedBlocks']:
+                    if island and not errors:
+                        layer_dir = target / 'layers'
+                        layer_dir.mkdir(exist_ok=True)
+                        missing = []
+                        for filename in row['selectedBlocks']:
+                            for layer, options in (('l4', ['--all']), ('l8', [])):
+                                with (layer_dir / (filename + '.' + layer + '.txt')).open('wb') as log:
+                                    try:
+                                        result = subprocess.run(
+                                            [str(viewer), '-cli', layer, str(folder / filename), *options],
+                                            stdout=log, stderr=subprocess.STDOUT, timeout=60, check=False)
+                                        if result.returncode:
+                                            missing.append(filename + ':' + layer)
+                                    except (OSError, subprocess.TimeoutExpired):
+                                        missing.append(filename + ':' + layer)
+                        row['layerReportFailures'] = missing
+                    if gui and row['selectedBlocks'] and not island:
                         row['status'] = 'gui-required'
                         row['reason'] = 'PNG export uses the existing viewer GUI'
                     if 'map.png' in errors and (target / 'export-fullmap.log').is_file():
@@ -169,6 +195,7 @@ def main():
     parser.add_argument('--viewer', type=Path)
     parser.add_argument('--ids', nargs='+', default=['0', '4'])
     parser.add_argument('--gui', action='store_true', help='Use the viewer GUI for PNG exports')
+    parser.add_argument('--island', action='store_true', help='Export mixed Map 0 directional collision')
     parser.add_argument('--block-box', nargs=4, metavar=('X_MIN', 'Y_MIN', 'X_MAX', 'Y_MAX'),
                         type=lambda value: int(value, 16), help='Inclusive hexadecimal chunk coordinates')
     args = parser.parse_args()
@@ -177,7 +204,8 @@ def main():
         parser.error('Invalid block box')
     try:
         results = decode(args.source.resolve(), args.output.resolve(),
-                         args.viewer.resolve() if args.viewer else None, args.ids, box, args.gui)
+                         args.viewer.resolve() if args.viewer else None,
+                         ['0'] if args.island else args.ids, box, args.gui, args.island)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
         parser.exit(2, str(error) + '\n')
     return int(any(row['status'] != 'exported' for row in results))

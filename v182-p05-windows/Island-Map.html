@@ -6,10 +6,12 @@
 <h1>說話之島地圖檢視</h1>
 <p><a href="./Start.html">返回遊戲入口</a></p>
 <label>選擇已解壓的地圖資料夾 <input id="islandFiles" type="file" webkitdirectory multiple></label>
+<label>載入通行表、區塊清單與對位資料 <input id="islandWalk" type="file" multiple accept=".json,.txt"></label>
 <button id="islandFit" type="button">全圖</button>
 <button id="islandZoom" type="button">原始比例</button>
 <p id="islandStatus" role="status">拖曳移動鏡頭，滾輪縮放。</p>
 <canvas id="islandCanvas" width="1000" height="650" style="width:min(100%,1000px);touch-action:none;background:#181818"></canvas>
 <script src="./assets/local-island-map.js"></script>
+<script src="./assets/script-2.js"></script>
 <script src="./assets/island-map-view.js"></script>
 </html>

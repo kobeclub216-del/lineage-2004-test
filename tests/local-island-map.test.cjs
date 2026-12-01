@@ -3,6 +3,14 @@ const assert=require('node:assert/strict');
 require('../v182-p05-windows/assets/local-island-map.js');
 require('../v182-p05-windows/assets/script-2.js');
 
+test('Classic export projection round trips both world axes at PNG scale',()=>{
+ const p=lineageIslandMap.projection({worldX:32768,worldY:32768,pixelX:100,pixelY:200,scale:.5});
+ assert.deepEqual(p.project(32769,32768),{x:112,y:194});
+ assert.deepEqual(p.project(32768,32769),{x:112,y:206});
+ assert.deepEqual(p.pick(127,190),{x:32770,y:32768});
+ assert.throws(()=>lineageIslandMap.projection({scale:0}),/Invalid/);
+});
+
 test('DIR offsets, eight outgoing flags and covered blocks follow the viewer export',()=>{
  const {blockStart,collision}=lineageIslandMap;
  assert.equal(blockStart('7fff'),32704);

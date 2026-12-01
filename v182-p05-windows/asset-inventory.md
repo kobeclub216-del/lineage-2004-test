@@ -37,6 +37,12 @@ python tools/index-lineage-assets.py path/to/assets.zip path/to/loose-assets --e
 
 ### 說話之島全圖
 
+雙擊 `tools/windows-island-collision.bat`，選既有本機 ZIP 與 L1MapViewer。工具將 15 個 S32 與 49 個 SEG 放入同一資料夾並呼叫 `export-passability --dir`，同座標重複檔採 S32 優先。桌面輸出包含 `0/passability.txt`、`0/island-blocks.json` 及 S32 的 Layer4／Layer8 診斷資料。
+
+全圖入口支援一次選取上述兩檔與 `island-alignment.json` 的通行測試。對位檔欄位為 `mapId`、`width`、`height`、`worldX`、`worldY`、`pixelX`、`pixelY`、`scale`。世界格與對應像素須來自同一次 PNG 匯出，該格也作為測試起點。Classic 公式每增加一格世界 X，像素位移是 `(+24,-12)`，世界 Y 則是 `(+24,+12)`，再乘匯出縮放。原始包的像素原點與縮放尚未記錄。
+
+L1MapViewer 的 Layer1 地板與 Layer2 裝飾分別使用排序值 -2 與 -1。Layer4 按物件層號繪製，Layer8 按世界格放置 SPR 並另外繪製。批次保留 S32 的物件欄位與 SPR 位置。獨立物件圖像、SEG 的物件拆層及人物遮擋仍需驗證。
+
 在 `Start.html` 的「本機動畫素材（開發）」展開「說話之島全圖檢視」，選已解壓的 `map0-scene-preview.zip` 資料夾。支援全圖、原始比例、拖曳與滾輪縮放。65 張切片是合成圖，清單中的 64 個 S32／SEG 條目是來源覆蓋資訊。原始圖片留在本機。
 
 `assets/local-island-map.js` 採用 L1MapViewer `364fcff` 的區塊世界座標與 DIR 方向位元，僅在取得與選定區塊匹配的方向表時提供通行判定。現有全圖包仍缺世界座標與圖片像素的校準、對應的完整方向表及獨立物件層，因此全圖入口只開放鏡頭檢視。現有村莊場景繼續使用它原有的移動、互動與碰撞。

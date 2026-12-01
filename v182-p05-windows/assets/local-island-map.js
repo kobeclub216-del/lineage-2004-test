@@ -10,6 +10,20 @@
   if(!/^[0-9a-f]{4}$/i.test(hex))throw Error('Invalid map block coordinate');
   return (parseInt(hex,16)-0x7fff)*64+0x7fff-63;
  }
+ // Classic MapExporter uses +24,+24 across the two world axes and -12,+12 vertically.
+ // The exported PNG must provide an independently known anchor and uniform scale.
+ function projection(anchor){
+  const {worldX,worldY,pixelX,pixelY,scale}=anchor;
+  if(![worldX,worldY,pixelX,pixelY,scale].every(Number.isFinite)||scale<=0)
+   throw Error('Invalid calibrated map anchor');
+  return {
+   project(x,y){return {x:pixelX+(x-worldX+y-worldY)*24*scale,y:pixelY+(y-worldY-x+worldX)*12*scale};},
+   pick(x,y){
+    const a=(x-pixelX)/(24*scale),b=(y-pixelY)/(12*scale);
+    return {x:Math.round(worldX+(a-b)/2),y:Math.round(worldY+(a+b)/2)};
+   },
+  };
+ }
  function collision(text,blocks){
   const coordinates=Object.keys(blocks).map(id=>{
    if(!/^[0-9a-f]{8}$/i.test(id))throw Error('Invalid block ID');
@@ -52,5 +66,5 @@
    return tile;
   });
  }
- root.lineageIslandMap={blockStart,collision,slices};
+ root.lineageIslandMap={blockStart,collision,slices,projection};
 })(globalThis);

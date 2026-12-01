@@ -21,6 +21,32 @@ maps = load('bundle-local-maps')
 map_decoder = load('decode-local-maps')
 
 class AssetTests(unittest.TestCase):
+    def test_mixed_island_passability_uses_one_grid_and_s32_priority(self):
+        stems = [f'{x:04x}{y:04x}' for x in range(0x7ff8, 0x8000) for y in range(0x8000, 0x8008)]
+        names = ['map/0/' + stem + ('.s32' if i < 15 else '.seg')
+                 for i, stem in enumerate(stems)]
+        duplicate = 'map/0/' + stems[0] + '.seg'
+        manifest = {'schemaVersion': 1, 'maps': [{'path': name, 'mapId': '0'}
+                     for name in names + [duplicate]], 'tilePairs': [{'idx':'Tile.idx','pak':'Tile.pak'}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / 'map.zip'
+            with zipfile.ZipFile(source, 'w') as archive:
+                archive.writestr('local-map-bundle.json', map_decoder.json.dumps(manifest))
+                for name in names + ['Tile.idx', 'Tile.pak']:
+                    archive.writestr(name, b'fixture')
+            def viewer(args, **kwargs):
+                if args[2] == 'export-passability':
+                    self.assertEqual(len(list(Path(args[3]).glob('*.s32'))), 15)
+                    self.assertEqual(len(list(Path(args[3]).glob('*.seg'))), 49)
+                    Path(args[4]).write_bytes(b'fixture')
+                return map_decoder.subprocess.CompletedProcess(args, 0)
+            with patch.object(map_decoder.subprocess, 'run', side_effect=viewer) as cli:
+                result = map_decoder.decode(source, root / 'out', root / 'viewer.exe', ['0'], island=True)
+            self.assertEqual(result[0]['status'], 'exported')
+            self.assertEqual(result[0]['ignoredBlocks'], [duplicate])
+            self.assertEqual(cli.call_count, 31)
+
     def test_map_decoder_stages_same_s32_set_for_image_and_collision(self):
         manifest = {
             'schemaVersion': 1,
