@@ -37,6 +37,23 @@
    throw Error('兩點與 Classic 投影不符，請重新確認座標');
   return {...first,scale};
  }
+ function alignment(map,anchor){
+  if(anchor.mapId!==0||anchor.width!==map.width||anchor.height!==map.height||
+     ![anchor.worldX,anchor.worldY].every(Number.isSafeInteger)||
+     anchor.pixelX<0||anchor.pixelX>=map.width||anchor.pixelY<0||anchor.pixelY>=map.height)
+   throw Error('對位資料與圖片輸出不符');
+  projection(anchor);
+  return anchor;
+ }
+ function alignmentKey(map){
+  const blocks=Object.entries(map.coverage?.selected??{}).sort();
+  const tiles=map.tiles.map(({path,x,y,width,height})=>[path,x,y,width,height]);
+  return 'lineage.island.alignment.v1:'+JSON.stringify([map.mapId,map.width,map.height,blocks,tiles]);
+ }
+ function spriteDirection(dx,dy){
+  return ({'0,-1':'NW','1,-1':'N','1,0':'NE','1,1':'E',
+   '0,1':'SE','-1,1':'S','-1,0':'SW','-1,-1':'W'})[key(dx,dy)];
+ }
  function collision(text,blocks){
   const coordinates=Object.keys(blocks).map(id=>{
    if(!/^[0-9a-f]{8}$/i.test(id))throw Error('Invalid block ID');
@@ -79,5 +96,5 @@
    return tile;
   });
  }
- root.lineageIslandMap={blockStart,collision,slices,projection,calibrate};
+ root.lineageIslandMap={blockStart,collision,slices,projection,calibrate,alignment,alignmentKey,spriteDirection};
 })(globalThis);

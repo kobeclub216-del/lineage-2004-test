@@ -6,7 +6,25 @@ const context=canvas.getContext('2d');
 let map, tiles=[], scale=1, x=0, y=0, drag;
 let walker, walkProjection, walkTimer;
 let walkCollision, marks=[], pendingMark;
+let savedAnchor, atlas, stepAnimation, animationRequest;
+let facing='SE';
+const stepMs=150;
 const calibration=document.getElementById('islandCalibration');
+const exportButton=document.getElementById('islandExport');
+let atlasLoad;
+function loadAtlas(){
+ if(!atlasLoad)atlasLoad=Promise.all(['character-animations.json','scene-assets.json'].map(async name=>{
+  const response=await fetch('./assets/'+name);
+  if(!response.ok)throw Error('無法載入人物素材');
+  return response.json();
+ })).then(async ([configs,paths])=>{
+  const image=new Image();
+  image.src=paths['knight-atlas.png'];
+  await image.decode();
+  return {image,config:configs['knight-atlas.json']};
+ }).catch(error=>{atlasLoad=null;throw error;});
+ return atlasLoad;
+}
 
 function draw(){
  context.clearRect(0,0,canvas.width,canvas.height);
@@ -17,11 +35,23 @@ function draw(){
    context.drawImage(tile.image,left,top,w,h);
  }
  if(walker){
-  const spot=walkProjection.project(walker.position.x,walker.position.y);
-  context.fillStyle='#7ad7ff';
-  context.beginPath();
-  context.arc(x+spot.x*scale,y+spot.y*scale,4,0,2*Math.PI);
-  context.fill();
+  const elapsed=stepAnimation?performance.now()-stepAnimation.started:stepMs;
+  const progress=Math.min(1,elapsed/stepMs);
+  const destination=walker.position;
+  const position=stepAnimation?{
+   x:stepAnimation.from.x+(destination.x-stepAnimation.from.x)*progress,
+   y:stepAnimation.from.y+(destination.y-stepAnimation.from.y)*progress,
+  }:destination;
+  const spot=walkProjection.project(position.x,position.y);
+  const {image,config}=atlas;
+  const sw=image.naturalWidth/config.columns,sh=image.naturalHeight/8;
+  const row=config.directions.indexOf(facing);
+  const col=progress<1?config.walkStartsAt+Math.min(config.columns-config.walkStartsAt-1,
+   Math.floor(progress*(config.columns-config.walkStartsAt))):0;
+  const h=config.drawHeight*savedAnchor.scale*scale,w=h*sw/sh;
+  context.imageSmoothingEnabled=false;
+  context.drawImage(image,col*sw,row*sh,sw,sh,x+spot.x*scale-w/2,
+   y+spot.y*scale-h*config.footAnchorY,w,h);
  }
 }
 function center(next){
@@ -49,6 +79,8 @@ input.onchange=async()=>{
   }
   for(const tile of tiles)tile.image.close();
   clearInterval(walkTimer);
+  cancelAnimationFrame(animationRequest);
+  savedAnchor=null;exportButton.disabled=true;
   walker=null;walkCollision=null;marks=[];pendingMark=null;calibration.hidden=true;tiles=next;map=candidate;
   center(fit());
   const blocks=Object.keys(map.coverage?.selected??{}).length;
@@ -76,11 +108,15 @@ document.getElementById('islandWalk').onchange=async event=>{
   if(mapId!==0||Object.keys(expected).length!==64||Object.keys(blocks).length!==64||
      Object.keys(blocks).some(id=>blocks[id]!==expected[id]))
    throw Error('通行表的區塊與圖像來源不符');
-  const anchor=anchorText?JSON.parse(anchorText):null;
-  if(anchor&&(anchor.mapId!==0||anchor.width!==map.width||anchor.height!==map.height))
-   throw Error('對位資料與圖片輸出不符');
+  let anchor=anchorText?JSON.parse(anchorText):null;
+  if(!anchor){
+   try{anchor=JSON.parse(localStorage.getItem(lineageIslandMap.alignmentKey(map)));}catch{}
+  }
+  if(anchor)lineageIslandMap.alignment(map,anchor);
   walkCollision=lineageIslandMap.collision(dirText,blocks);
+  atlas=await loadAtlas();
   clearInterval(walkTimer);
+  cancelAnimationFrame(animationRequest);
   walker=null;marks=[];pendingMark=null;calibration.hidden=false;
   draw();
   if(anchor)startWalk(anchor);
@@ -89,10 +125,16 @@ document.getElementById('islandWalk').onchange=async event=>{
  finally{field.disabled=false;}
 };
 function startWalk(anchor){
- const project=lineageIslandMap.projection(anchor);
+ const record=lineageIslandMap.alignment(map,{mapId:map.mapId,width:map.width,height:map.height,...anchor});
+ const project=lineageIslandMap.projection(record);
  const next=new TalkingIslandMovementController({...walkCollision,scene:map,project:project.project,maxNodes:100000});
  next.spawn(anchor.worldX,anchor.worldY);
  clearInterval(walkTimer);
+ cancelAnimationFrame(animationRequest);
+ savedAnchor=record;exportButton.disabled=false;
+ let saved=true;
+ try{localStorage.setItem(lineageIslandMap.alignmentKey(map),JSON.stringify(record));}catch{saved=false;}
+ facing='SE';stepAnimation=null;
  walker=next;walkProjection=project;
  scale=Math.min(2,Math.max(fit(),1));
  function follow(){
@@ -101,9 +143,30 @@ function startWalk(anchor){
   draw();
  }
  follow();
- walkTimer=setInterval(()=>{if(walker.step())follow();},150);
- statusLine.textContent='通行測試｜點地面尋路。藍點代表測試角色。';
+ walkTimer=setInterval(()=>{
+  const from=walker.position;
+  if(!walker.step())return;
+  facing=lineageIslandMap.spriteDirection(walker.position.x-from.x,walker.position.y-from.y);
+  stepAnimation={from,started:performance.now()};
+  cancelAnimationFrame(animationRequest);
+  function animate(now){
+   const t=Math.min(1,(now-stepAnimation.started)/stepMs);
+   const p=project.project(from.x+(walker.position.x-from.x)*t,from.y+(walker.position.y-from.y)*t);
+   x=canvas.width/2-p.x*scale;y=canvas.height/2-p.y*scale;
+   draw();
+   if(t<1)animationRequest=requestAnimationFrame(animate);
+  }
+  animationRequest=requestAnimationFrame(animate);
+ },stepMs);
+ statusLine.textContent='通行測試｜點地面尋路。'+(saved?'對位參數已保存。':'可用「匯出對位檔」保存。');
 }
+exportButton.onclick=()=>{
+ if(!savedAnchor)return;
+ const url=URL.createObjectURL(new Blob([JSON.stringify(savedAnchor,null,2)],{type:'application/json'}));
+ const link=document.createElement('a');
+ link.href=url;link.download='island-alignment.json';link.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
 document.getElementById('islandMark').onclick=()=>{
  const worldX=document.getElementById('islandWorldX').valueAsNumber;
  const worldY=document.getElementById('islandWorldY').valueAsNumber;

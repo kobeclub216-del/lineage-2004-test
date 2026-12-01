@@ -3,6 +3,17 @@ const assert=require('node:assert/strict');
 require('../v182-p05-windows/assets/local-island-map.js');
 require('../v182-p05-windows/assets/script-2.js');
 
+test('island alignment is scoped to map layout and directions follow the Classic projection',()=>{
+ const map={mapId:0,width:100,height:80,tiles:[{path:'tiles/0_0.png',x:0,y:0,width:100,height:80}]};
+ const anchor={mapId:0,width:100,height:80,worldX:32,worldY:64,pixelX:50,pixelY:40,scale:0.5};
+ assert.deepEqual(lineageIslandMap.alignment(map,anchor),anchor);
+ assert.throws(()=>lineageIslandMap.alignment(map,{...anchor,pixelX:100}),/不符/);
+ assert.notEqual(lineageIslandMap.alignmentKey(map),lineageIslandMap.alignmentKey({...map,width:101}));
+ const steps=[[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]];
+ assert.deepEqual(steps.map(step=>lineageIslandMap.spriteDirection(...step)),
+  ['NW','N','NE','E','SE','S','SW','W']);
+});
+
 test('Classic export projection round trips both world axes at PNG scale',()=>{
  const p=lineageIslandMap.projection({worldX:32768,worldY:32768,pixelX:100,pixelY:200,scale:.5});
  assert.deepEqual(p.project(32769,32768),{x:112,y:194});
