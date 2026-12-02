@@ -1432,7 +1432,9 @@ async function loadLocalVillage(spriteBase,trial,visitTeacher){
   {id:'objects',depth:1,images:data.objects.map(item=>({...item,image:objects}))}
  ]});
  renderer.setCollision(data);
- const movement=new TalkingIslandMovementController(renderer);
+ const fullIsland=shop&&visualParams.get('fullIsland')==='1'&&window.lineageFullIslandPack;
+ if(fullIsland)window.lineageFullIsland.mount(renderer,fullIsland,data.spawn,[PANDORA,VILLAGE_TRIAL_ENEMY]);
+ const movement=new TalkingIslandMovementController(renderer,fullIsland?{maxNodes:100000}:undefined);
  movement.spawn(data.spawn.x,data.spawn.y);
  const validateSprite=([config,image],label)=>{
   const {columns,directions,drawHeight,footAnchorY,frameDuration}=config;

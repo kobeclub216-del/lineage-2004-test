@@ -1190,6 +1190,8 @@ body.a17r-world #c{height:0;aspect-ratio:auto}
 <script src="./assets/goblin-animation.js"></script>
 <script src="./assets/local-character-sprites.js"></script>
 <script src="./assets/local-actor-sprites.js"></script>
+<script src="./assets/local-island-map.js"></script>
+<script src="./assets/full-island-scene.js"></script>
 <script src="./assets/script-3.js"></script>
 <script>
 (function(){
@@ -1201,6 +1203,28 @@ body.a17r-world #c{height:0;aspect-ratio:auto}
  islandLink.textContent='說話之島全圖檢視';
  islandLink.style.cssText='display:block;color:inherit';
  panel.append(islandLink);
+ if(new URLSearchParams(location.search).get('fullIsland')==='1'){
+  const full=document.createElement('div');
+  full.innerHTML='<p>全島整合測試。先載入素材，再進入角色。</p><label>切片資料夾 <input id="fullIslandTiles" type="file" webkitdirectory multiple></label><label>選取 island-blocks.json 與 passability.txt <input id="fullIslandCollision" type="file" multiple accept=".json,.txt"></label><button id="fullIslandLoad" type="button">載入全島</button><output id="fullIslandStatus" aria-live="polite"></output>';
+  panel.append(full);
+  panel.open=true;
+  const [tiles,collision,button,status]=Array.from(full.querySelectorAll('input,button,output'));
+  button.onclick=async()=>{
+   button.disabled=true;
+   status.textContent='載入中…';
+   try{
+    window.lineageFullIslandPack=await window.lineageFullIsland.load(Array.from(tiles.files),Array.from(collision.files));
+    tiles.disabled=collision.disabled=true;
+    status.textContent='全島已載入。若已進入場景，請返回選角後再進入。';
+   }catch(error){status.textContent=error.message;button.disabled=false;}
+  };
+ }else{
+  const gameLink=document.createElement('a');
+  gameLink.href='./Start.html?fullIsland=1';
+  gameLink.textContent='全島整合測試';
+  gameLink.style.cssText='display:block;color:inherit';
+  panel.append(gameLink);
+ }
  const input=panel.querySelector('input'),status=panel.querySelector('output');
  const clear=panel.querySelector('button');
  input.onchange=async()=>{
