@@ -246,6 +246,10 @@ async function enterSelectedCharacter(){
    if(trial)startVillageTrial(scene);
    document.body.classList.add('village-preview');
   }catch(error){
+   activateTalkingIslandScene(null);
+   localVillageEntered=false;
+   villageTrial=null;
+   console.error('Talking Island entry failed',error);
    status.textContent='說話之島村莊載入失敗：'+error.message;
    return;
   }finally{
@@ -1403,6 +1407,19 @@ async function prepareGerengScene(loadSprite,loadLocalImage,nearTeacher=false){
 async function prepareLocalVillage(spriteBase,trial,visitTeacher=false){
  return islandResources.measureScene(()=>loadLocalVillage(spriteBase,trial,visitTeacher));
 }
+function validateVillageSprite([config,image],label){
+ const {columns,directions,drawHeight,footAnchorY,frameDuration}=config;
+ if(!Number.isInteger(columns)||columns<1||image.naturalWidth%columns||image.naturalHeight%8||
+    !Array.isArray(directions)||directions.length!==8||new Set(directions).size!==8||
+    !directions.every(direction=>['N','NE','E','SE','S','SW','W','NW'].includes(direction))||
+    !Number.isFinite(drawHeight)||drawHeight<=0||
+    !Number.isFinite(footAnchorY)||footAnchorY<0||footAnchorY>1||
+    (config.frameEnds===undefined
+     ?!Number.isFinite(frameDuration)||frameDuration<=0
+     :!Array.isArray(config.frameEnds)||config.frameEnds.length!==columns||
+      config.frameEnds.some((end,i)=>!Number.isFinite(end)||end<=(config.frameEnds[i-1]??0))))
+  throw Error(label+'圖集與設定不相符');
+}
 async function loadLocalVillage(spriteBase,trial,visitTeacher){
  const [localData,localImages]=await Promise.all([
   islandResources.json('./assets/character-animations.json'),islandResources.json('./assets/scene-assets.json')
@@ -1436,30 +1453,17 @@ async function loadLocalVillage(spriteBase,trial,visitTeacher){
  if(fullIsland)window.lineageFullIsland.mount(renderer,fullIsland,data.spawn,[PANDORA,VILLAGE_TRIAL_ENEMY]);
  const movement=new TalkingIslandMovementController(renderer,fullIsland?{maxNodes:100000}:undefined);
  movement.spawn(data.spawn.x,data.spawn.y);
- const validateSprite=([config,image],label)=>{
-  const {columns,directions,drawHeight,footAnchorY,frameDuration}=config;
-  if(!Number.isInteger(columns)||columns<1||image.naturalWidth%columns||image.naturalHeight%8||
-     !Array.isArray(directions)||directions.length!==8||new Set(directions).size!==8||
-     !directions.every(direction=>['N','NE','E','SE','S','SW','W','NW'].includes(direction))||
-     !Number.isFinite(drawHeight)||drawHeight<=0||
-     !Number.isFinite(footAnchorY)||footAnchorY<0||footAnchorY>1||
-     !Number.isFinite(frameDuration)||frameDuration<=0)
-   throw Error(label+'圖集與設定不相符');
- };
- validateSprite([spriteConfig,actor],'角色行走');
+ validateVillageSprite([spriteConfig,actor],'角色行走');
  if(attack){
-  validateSprite(attack,'角色攻擊');
-  const {columns,frameEnds,impactFrame=4}=attack[0];
-  if(frameEnds!==undefined&&(!Array.isArray(frameEnds)||frameEnds.length!==columns||
-     frameEnds.some((end,i)=>!Number.isFinite(end)||end<=(frameEnds[i-1]??0))))
-   throw Error('角色攻擊時間設定不相符');
+  validateVillageSprite(attack,'角色攻擊');
+  const {columns,impactFrame=4}=attack[0];
   if(!Number.isInteger(impactFrame)||impactFrame<0||impactFrame>=columns)
    throw Error('角色攻擊影格與設定不相符');
   if(goblin.naturalWidth!==goblinAnimation.width||goblin.naturalHeight!==goblinAnimation.height*(goblinAnimation.attack.start+GOBLIN_ATTACK_FRAMES))
    throw Error('哥布林圖集尺寸不符');
  }
- if(pickupSprite)validateSprite(pickupSprite,'角色拾取');
- for(const cast of casts??[])validateSprite(cast,'法師施法');
+ if(pickupSprite)validateVillageSprite(pickupSprite,'角色拾取');
+ for(const cast of casts??[])validateVillageSprite(cast,'法師施法');
  return {renderer,movement,actor,spriteConfig,attack,goblin,casts,boltImage,pickupSprite,merchant:merchantImage?{...PANDORA,image:merchantImage,width:120,height:120,offsetY:32}:null,dummy:dummyImage?{x:32953,y:32568,image:dummyImage,width:45,height:65}:null,imagePixels:new WeakMap()};
 }
 async function prepareVerifiedTalkingIslandScene(data){

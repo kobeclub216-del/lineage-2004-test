@@ -178,6 +178,17 @@ test('goblin defeat awards EXP/drop once through the common progression function
 function readAssetJson(name){
  return JSON.parse(fs.readFileSync(path.join(dir,'assets',name),'utf8'));
 }
+test('village entry accepts shipped variable-duration pickup and cast atlases',()=>{
+ const c=context(['validateVillageSprite']);
+ const configs=readAssetJson('character-animations.json');
+ for(const name of ['knight-pickup.json','wizard-male-cast-direction.json']){
+  const config=configs[name];
+  const image={naturalWidth:config.columns*32,naturalHeight:256};
+  assert.doesNotThrow(()=>c.validateVillageSprite([config,image],name));
+  assert.throws(()=>c.validateVillageSprite([{...config,frameEnds:[0]},image],name),/不相符/);
+ }
+});
+
 test('all 28 supplied character animation configurations fit their eight-direction atlases',()=>{
  const data=readAssetJson('character-animations.json'),images=readAssetJson('scene-assets.json');let checked=0;
  for(const [name,config] of Object.entries(data)){

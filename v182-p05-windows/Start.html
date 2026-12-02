@@ -1216,6 +1216,7 @@ body.a17r-world #c{height:0;aspect-ratio:auto}
     window.lineageFullIslandPack=await window.lineageFullIsland.load(Array.from(tiles.files),Array.from(collision.files));
     tiles.disabled=collision.disabled=true;
     status.textContent='全島已載入。若已進入場景，請返回選角後再進入。';
+    panel.open=false;
    }catch(error){status.textContent=error.message;button.disabled=false;}
   };
  }else{
