@@ -3,6 +3,23 @@ const assert=require('node:assert/strict');
 require('../v182-p05-windows/assets/local-island-map.js');
 require('../v182-p05-windows/assets/script-2.js');
 
+test('island pickup respects nonuniform frames and attack uses its existing cadence',()=>{
+ const clips=require('../v182-p05-windows/assets/character-animations.json');
+ const frame=lineageIslandMap.actionFrame;
+ const pickup=clips['knight-pickup.json'],attack=clips['knight-attack.json'];
+ assert.deepEqual([0,167,666,667,833].map(t=>frame(pickup,t)),[0,1,1,2,null]);
+ assert.deepEqual([0,58,347,348].map(t=>frame(attack,t)),[0,1,5,null]);
+});
+
+test('Windows alignment preset requires a matching map manifest fingerprint',()=>{
+ const anchor=require('../v182-p05-windows/assets/island-alignment.json');
+ const map={width:16035,height:8017};
+ assert.equal(lineageIslandMap.presetAlignment(map,anchor,'different'),null);
+ assert.equal(lineageIslandMap.presetAlignment(map,anchor,null),null);
+ assert.deepEqual(lineageIslandMap.presetAlignment(map,anchor,anchor.manifestSha256),anchor);
+ assert.throws(()=>lineageIslandMap.presetAlignment({...map,width:1},anchor,anchor.manifestSha256),/不符/);
+});
+
 test('island alignment is scoped to map layout and directions follow the Classic projection',()=>{
  const map={mapId:0,width:100,height:80,tiles:[{path:'tiles/0_0.png',x:0,y:0,width:100,height:80}]};
  const anchor={mapId:0,width:100,height:80,worldX:32,worldY:64,pixelX:50,pixelY:40,scale:0.5};

@@ -4,13 +4,18 @@ const statusLine=document.getElementById('islandStatus');
 const canvas=document.getElementById('islandCanvas');
 const context=canvas.getContext('2d');
 let map, tiles=[], scale=1, x=0, y=0, drag;
+let mapDigest;
 let walker, walkProjection, walkTimer;
 let walkCollision, marks=[], pendingMark;
-let savedAnchor, atlas, stepAnimation, animationRequest;
+let savedAnchor, atlases, stepAnimation, actionAnimation, animationRequest;
 let facing='SE';
 const stepMs=150;
 const calibration=document.getElementById('islandCalibration');
 const exportButton=document.getElementById('islandExport');
+const actionButtons={attack:document.getElementById('islandAttack'),pickup:document.getElementById('islandPickup')};
+function actionButtonsEnabled(enabled){
+ for(const [action,button] of Object.entries(actionButtons))button.disabled=!enabled||!atlases?.[action];
+}
 let atlasLoad;
 function loadAtlas(){
  if(!atlasLoad)atlasLoad=Promise.all(['character-animations.json','scene-assets.json'].map(async name=>{
@@ -18,10 +23,15 @@ function loadAtlas(){
   if(!response.ok)throw Error('無法載入人物素材');
   return response.json();
  })).then(async ([configs,paths])=>{
-  const image=new Image();
-  image.src=paths['knight-atlas.png'];
-  await image.decode();
-  return {image,config:configs['knight-atlas.json']};
+  async function load(action){
+   const image=new Image();
+   image.src=paths['knight-'+action+'.png'];
+   await image.decode();
+   return {image,config:configs['knight-'+action+'.json']};
+  }
+  const atlas=await load('atlas');
+  const optional=await Promise.allSettled([load('attack'),load('pickup')]);
+  return {atlas,attack:optional[0].value,pickup:optional[1].value};
  }).catch(error=>{atlasLoad=null;throw error;});
  return atlasLoad;
 }
@@ -43,10 +53,12 @@ function draw(){
    y:stepAnimation.from.y+(destination.y-stepAnimation.from.y)*progress,
   }:destination;
   const spot=walkProjection.project(position.x,position.y);
-  const {image,config}=atlas;
+  const {image,config}=atlases[actionAnimation?.kind??'atlas'];
   const sw=image.naturalWidth/config.columns,sh=image.naturalHeight/8;
   const row=config.directions.indexOf(facing);
-  const col=progress<1?config.walkStartsAt+Math.min(config.columns-config.walkStartsAt-1,
+  const actionElapsed=actionAnimation?performance.now()-actionAnimation.started:0;
+  const col=actionAnimation?(lineageIslandMap.actionFrame(config,actionElapsed)??config.columns-1):
+   progress<1?config.walkStartsAt+Math.min(config.columns-config.walkStartsAt-1,
    Math.floor(progress*(config.columns-config.walkStartsAt))):0;
   const h=config.drawHeight*savedAnchor.scale*scale,w=h*sw/sh;
   context.imageSmoothingEnabled=false;
@@ -67,7 +79,11 @@ input.onchange=async()=>{
   const files=Array.from(input.files);
   const manifest=files.find(file=>file.name==='map-manifest.json');
   if(!manifest)throw Error('資料夾缺少 map-manifest.json');
-  const candidate=JSON.parse(await manifest.text());
+  const bytes=await manifest.arrayBuffer();
+  const candidate=JSON.parse(new TextDecoder().decode(bytes));
+  const digest=globalThis.crypto?.subtle
+   ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
+   : null;
   const prefix=manifest.webkitRelativePath.slice(0,-manifest.name.length);
   const paths=new Map(files.map(file=>[file.webkitRelativePath,file]));
   for(const tile of lineageIslandMap.slices(candidate)){
@@ -81,7 +97,8 @@ input.onchange=async()=>{
   clearInterval(walkTimer);
   cancelAnimationFrame(animationRequest);
   savedAnchor=null;exportButton.disabled=true;
-  walker=null;walkCollision=null;marks=[];pendingMark=null;calibration.hidden=true;tiles=next;map=candidate;
+  actionAnimation=null;actionButtonsEnabled(false);
+  walker=null;walkCollision=null;marks=[];pendingMark=null;calibration.hidden=true;tiles=next;map=candidate;mapDigest=digest;
   center(fit());
   const blocks=Object.keys(map.coverage?.selected??{}).length;
   statusLine.textContent='已載入 '+tiles.length+' 張切片，來源清單有 '+blocks+' 個區塊。此圖層使用圖片座標。';
@@ -92,7 +109,9 @@ input.onchange=async()=>{
 };
 document.getElementById('islandWalk').onchange=async event=>{
  const field=event.currentTarget;
+ if(input.disabled)return;
  field.disabled=true;
+ input.disabled=true;
  try{
   if(!map)throw Error('請先載入地圖');
   const files=new Map(Array.from(field.files,file=>[file.name,file]));
@@ -112,17 +131,23 @@ document.getElementById('islandWalk').onchange=async event=>{
   if(!anchor){
    try{anchor=JSON.parse(localStorage.getItem(lineageIslandMap.alignmentKey(map)));}catch{}
   }
+  if(!anchor&&mapDigest){
+   try{
+    const response=await fetch('./assets/island-alignment.json');
+    if(response.ok)anchor=lineageIslandMap.presetAlignment(map,await response.json(),mapDigest);
+   }catch{}
+  }
   if(anchor)lineageIslandMap.alignment(map,anchor);
   walkCollision=lineageIslandMap.collision(dirText,blocks);
-  atlas=await loadAtlas();
+  atlases=await loadAtlas();
   clearInterval(walkTimer);
   cancelAnimationFrame(animationRequest);
-  walker=null;marks=[];pendingMark=null;calibration.hidden=false;
+  walker=null;actionAnimation=null;actionButtonsEnabled(false);marks=[];pendingMark=null;calibration.hidden=false;
   draw();
   if(anchor)startWalk(anchor);
   else statusLine.textContent='64 區塊通行表已載入，請選兩個已知對位點。';
  }catch(error){statusLine.textContent=error.message;}
- finally{field.disabled=false;}
+ finally{field.disabled=false;input.disabled=false;}
 };
 function startWalk(anchor){
  const record=lineageIslandMap.alignment(map,{mapId:map.mapId,width:map.width,height:map.height,...anchor});
@@ -134,7 +159,7 @@ function startWalk(anchor){
  savedAnchor=record;exportButton.disabled=false;
  let saved=true;
  try{localStorage.setItem(lineageIslandMap.alignmentKey(map),JSON.stringify(record));}catch{saved=false;}
- facing='SE';stepAnimation=null;
+ facing='SE';stepAnimation=null;actionAnimation=null;actionButtonsEnabled(true);
  walker=next;walkProjection=project;
  scale=Math.min(2,Math.max(fit(),1));
  function follow(){
@@ -167,6 +192,24 @@ exportButton.onclick=()=>{
  link.href=url;link.download='island-alignment.json';link.click();
  setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
+for(const [kind,button] of Object.entries(actionButtons)){
+ button.onclick=()=>{
+  if(!walker||walker.moving||actionAnimation||
+     (stepAnimation&&performance.now()-stepAnimation.started<stepMs))return;
+  const {config}=atlases[kind];
+  actionAnimation={kind,started:performance.now()};
+  actionButtonsEnabled(false);
+  cancelAnimationFrame(animationRequest);
+  function animate(now){
+   if(lineageIslandMap.actionFrame(config,now-actionAnimation.started)===null){
+    actionAnimation=null;
+    actionButtonsEnabled(true);
+   }else animationRequest=requestAnimationFrame(animate);
+   draw();
+  }
+  animationRequest=requestAnimationFrame(animate);
+ };
+}
 document.getElementById('islandMark').onclick=()=>{
  const worldX=document.getElementById('islandWorldX').valueAsNumber;
  const worldY=document.getElementById('islandWorldY').valueAsNumber;
@@ -211,7 +254,7 @@ canvas.onpointerup=event=>{
   marks=[];
   return;
  }
- if(!walker)return;
+ if(!walker||actionAnimation)return;
  const cell=walkProjection.pick((px-x)/scale,(py-y)/scale);
  if(!walker.moveTo(cell.x,cell.y))statusLine.textContent='此格無法到達。';
 };

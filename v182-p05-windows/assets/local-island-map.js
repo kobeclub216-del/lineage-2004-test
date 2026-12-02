@@ -45,6 +45,10 @@
   projection(anchor);
   return anchor;
  }
+ function presetAlignment(map,anchor,digest){
+  if(!digest||anchor.manifestSha256!==digest)return null;
+  return alignment(map,anchor);
+ }
  function alignmentKey(map){
   const blocks=Object.entries(map.coverage?.selected??{}).sort();
   const tiles=map.tiles.map(({path,x,y,width,height})=>[path,x,y,width,height]);
@@ -53,6 +57,11 @@
  function spriteDirection(dx,dy){
   return ({'0,-1':'NW','1,-1':'N','1,0':'NE','1,1':'E',
    '0,1':'SE','-1,1':'S','-1,0':'SW','-1,-1':'W'})[key(dx,dy)];
+ }
+ function actionFrame(config,elapsed){
+  const ends=config.frameEnds;
+  if(elapsed>=(ends?.at(-1)??config.columns*config.frameDuration))return null;
+  return ends?ends.findIndex(end=>elapsed<end):Math.floor(elapsed/config.frameDuration);
  }
  function collision(text,blocks){
   const coordinates=Object.keys(blocks).map(id=>{
@@ -96,5 +105,5 @@
    return tile;
   });
  }
- root.lineageIslandMap={blockStart,collision,slices,projection,calibrate,alignment,alignmentKey,spriteDirection};
+ root.lineageIslandMap={blockStart,collision,slices,projection,calibrate,alignment,presetAlignment,alignmentKey,spriteDirection,actionFrame};
 })(globalThis);
