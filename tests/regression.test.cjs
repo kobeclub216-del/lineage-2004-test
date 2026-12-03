@@ -101,7 +101,7 @@ function trade(storageFails=false){
  const c=context(['shopBalance','commitVillagePlayer','buyVillagePotion','sellVillagePotion'],{
   player:{adena:80,pots:3,path:[]},a37Slots:[{player:{name:'old'}}],a37ActiveSlot:0,a37Key:'slots',
   drops:[],monsters:[],p04MakeBackup(){},msg(){},villageProgress:()=>true,
-  verifiedTalkingIslandScene:{merchant:{}},verifiedTalkingIslandMovement:{position:{x:5,y:5}},
+  verifiedTalkingIslandScene:{merchant:{x:5,y:5}},verifiedTalkingIslandMovement:{position:{x:5,y:5}},
   PANDORA:{x:5,y:5},POTION_PRICE:40,POTION_SELL_PRICE:19,
   localStorage:{setItem(k,v){if(storageFails)throw Error('quota');writes.push([k,JSON.parse(v)]);}}
  });return {c,writes};
@@ -624,7 +624,7 @@ test('Pandora equipment purchase saves the debit and bag entries together',()=>{
  const writes=[];
  const c=context(['buyVillageEquipment','shopBalance','commitVillagePlayer','toggleEquipmentItem'],{
   equipmentCatalog:new Map([['dagger',{slot:'weapon',pandoraPrice:8}],['jacket',{slot:'armor',pandoraPrice:22}],['test-only',{slot:'weapon'}]]),
-  equipmentBagCapacity:30,villageProgress:()=>true,verifiedTalkingIslandScene:{merchant:{}},
+  equipmentBagCapacity:30,villageProgress:()=>true,verifiedTalkingIslandScene:{merchant:{x:1,y:1}},
   verifiedTalkingIslandMovement:{position:{x:1,y:1}},PANDORA:{x:1,y:1},
   player:{pots:3},a37Slots:[{},{}],a37ActiveSlot:1,a37Key:'slots',drops:[],monsters:[],
   p04MakeBackup(){},msg(){},localStorage:{setItem:(k,v)=>writes.push(JSON.parse(v))}

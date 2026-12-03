@@ -931,7 +931,8 @@ function sellVillagePotion(quantity){
  if(!villageProgress()||!verifiedTalkingIslandScene.merchant||!Number.isSafeInteger(quantity)||quantity<1||
     !Number.isSafeInteger(player.pots)||player.pots<quantity||!Number.isSafeInteger(shopBalance())||shopBalance()<0)return false;
  const {x,y}=verifiedTalkingIslandMovement.position;
- if(Math.max(Math.abs(x-PANDORA.x),Math.abs(y-PANDORA.y))>1)return false;
+ const merchant=verifiedTalkingIslandScene.merchant;
+ if(Math.max(Math.abs(x-merchant.x),Math.abs(y-merchant.y))>1)return false;
  const balance=shopBalance()+quantity*POTION_SELL_PRICE;
  if(!Number.isSafeInteger(balance))return false;
  return commitVillagePlayer({...player,pots:player.pots-quantity,adena:balance});
@@ -939,7 +940,8 @@ function sellVillagePotion(quantity){
 function buyVillagePotion(quantity){
  if(!villageProgress()||!verifiedTalkingIslandScene.merchant||!Number.isSafeInteger(quantity)||quantity<1)return false;
  const {x,y}=verifiedTalkingIslandMovement.position;
- if(Math.max(Math.abs(x-PANDORA.x),Math.abs(y-PANDORA.y))>1)return false;
+ const merchant=verifiedTalkingIslandScene.merchant;
+ if(Math.max(Math.abs(x-merchant.x),Math.abs(y-merchant.y))>1)return false;
  const balance=shopBalance();
  if(!Number.isSafeInteger(balance)||balance<0||!Number.isSafeInteger(player.pots)||player.pots<0||
     quantity>Math.floor(balance/POTION_PRICE)||!Number.isSafeInteger(player.pots+quantity))return false;
@@ -950,7 +952,8 @@ function buyVillageEquipment(id,quantity){
  if(!price||!villageProgress()||!verifiedTalkingIslandScene.merchant||
     !Number.isSafeInteger(quantity)||quantity<1)return false;
  const {x,y}=verifiedTalkingIslandMovement.position;
- if(Math.max(Math.abs(x-PANDORA.x),Math.abs(y-PANDORA.y))>1)return false;
+ const merchant=verifiedTalkingIslandScene.merchant;
+ if(Math.max(Math.abs(x-merchant.x),Math.abs(y-merchant.y))>1)return false;
  const balance=shopBalance();
  const items=Array.isArray(player.equipmentItems)?player.equipmentItems:[];
  if(quantity>equipmentBagCapacity-items.length||
@@ -1223,7 +1226,15 @@ function isOpaqueIslandPixel({item,left,top},sx,sy){
 }
 function advanceVillageTrial(ts){
  const trial=villageTrial;
- if(advanceOutskirtsHunt(trial,verifiedTalkingIslandScene))return;
+ const scene=verifiedTalkingIslandScene;
+ if(scene.fullIsland){
+  if(window.lineageFullIsland.canRespawn(trial,scene.movement.position,ts)&&
+     startVillageTrial(scene,trial.position,trial.home)){
+   showVillageTrialStatus();
+   msg('哥布林已重生。');
+   return;
+  }
+ }else if(advanceOutskirtsHunt(trial,scene))return;
  if(trial.phase==='dying'&&ts-trial.deathStartedAt>=GOBLIN_DEATH_FRAMES*GOBLIN_FRAME_MS){
   trial.phase='defeated';
   showVillageTrialStatus();
@@ -1450,7 +1461,8 @@ async function loadLocalVillage(spriteBase,trial,visitTeacher){
  ]});
  renderer.setCollision(data);
  const fullIsland=shop&&visualParams.get('fullIsland')==='1'&&window.lineageFullIslandPack;
- if(fullIsland)window.lineageFullIsland.mount(renderer,fullIsland,data.spawn,[PANDORA,VILLAGE_TRIAL_ENEMY]);
+ const merchantPosition=fullIsland?window.lineageFullIsland.merchantPosition:PANDORA;
+ if(fullIsland)window.lineageFullIsland.mount(renderer,fullIsland,data.spawn,[merchantPosition,VILLAGE_TRIAL_ENEMY]);
  const movement=new TalkingIslandMovementController(renderer,fullIsland?{maxNodes:100000}:undefined);
  movement.spawn(data.spawn.x,data.spawn.y);
  validateVillageSprite([spriteConfig,actor],'角色行走');
@@ -1464,7 +1476,8 @@ async function loadLocalVillage(spriteBase,trial,visitTeacher){
  }
  if(pickupSprite)validateVillageSprite(pickupSprite,'角色拾取');
  for(const cast of casts??[])validateVillageSprite(cast,'法師施法');
- return {renderer,movement,actor,spriteConfig,attack,goblin,casts,boltImage,pickupSprite,merchant:merchantImage?{...PANDORA,image:merchantImage,width:120,height:120,offsetY:32}:null,dummy:dummyImage?{x:32953,y:32568,image:dummyImage,width:45,height:65}:null,imagePixels:new WeakMap()};
+ return {renderer,movement,actor,spriteConfig,attack,goblin,casts,boltImage,pickupSprite,fullIsland:Boolean(fullIsland),
+  merchant:merchantImage?{...merchantPosition,image:merchantImage,width:120,height:120,offsetY:fullIsland?31:32,...(fullIsland?{offsetX:-12}:null)}:null,dummy:dummyImage?{x:32953,y:32568,image:dummyImage,width:45,height:65}:null,imagePixels:new WeakMap()};
 }
 async function prepareVerifiedTalkingIslandScene(data){
  const scene=await TalkingIslandLayerRenderer.loadSceneDescriptor(data.sceneDescriptor,verifiedImageLoader);
@@ -1709,7 +1722,7 @@ function drawFrame(){ctx.clearRect(0,0,canvas.width,canvas.height);
    ctx.strokeText('吉倫',label.x,label.y-57);ctx.fillText('吉倫',label.x,label.y-57);ctx.restore();
   }
   if(verifiedTalkingIslandScene.merchant){
-   const shop=renderer.project(PANDORA.x,PANDORA.y,c.cameraX,c.cameraY);
+   const shop=renderer.project(merchant.x,merchant.y,c.cameraX,c.cameraY);
    ctx.save();ctx.font='14px Arial';ctx.textAlign='center';ctx.strokeStyle='#20190e';ctx.lineWidth=3;ctx.fillStyle='#f8df9e';
    labels.unshift({item:verifiedTalkingIslandScene.merchant,name:'潘朵拉',font:'14px Arial',point:shop,offset:62});
    ctx.strokeText('潘朵拉',shop.x,shop.y-62);ctx.fillText('潘朵拉',shop.x,shop.y-62);ctx.restore();

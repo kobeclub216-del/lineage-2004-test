@@ -1,5 +1,14 @@
 (function(root){
  'use strict';
+ // Walkable plaza south-east of the shop on the calibrated Map 0 export.
+ // This is a scene placement, not a historical NPC spawn record.
+ const merchantPosition=Object.freeze({x:32961,y:32562});
+ // Scenario timing for the existing test encounter; never replace unclaimed loot.
+ function canRespawn(trial,player,now){
+  return trial.phase==='defeated'&&!trial.dropAvailable&&!trial.pickup&&
+   now-trial.deathStartedAt>=15000&&
+   Math.max(Math.abs(player.x-trial.position.x),Math.abs(player.y-trial.position.y))>=4;
+ }
  function bridge(spawn,anchor,collision){
   function world(x,y){return {x:anchor.worldX+spawn.y-y,y:anchor.worldY+x-spawn.x};}
   function canWalk(x,y){const a=world(x,y);return collision.canWalk(a.x,a.y);}
@@ -62,5 +71,5 @@
   renderer.canStep=region.canStep;
   return region;
  }
- root.lineageFullIsland={bridge,load,mount};
+ root.lineageFullIsland={bridge,load,mount,merchantPosition,canRespawn};
 })(globalThis);
