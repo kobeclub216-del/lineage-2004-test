@@ -3,8 +3,8 @@
   "targetVersion": "TW 1.82",
   "sources": {
     "compendium-orc": {
-      "url": "https://www.lineagecompendium.com/www.lineagecompendium.com/23~monsters.html",
-      "region": "North American community archive with some Taiwan attributes",
+      "url": "https://lineagecompendium.com/www.lineagecompendium.com/23~monsters.html",
+      "region": "North American original-era archive",
       "version": null
     },
     "cn-2005-08": {
@@ -17,30 +17,212 @@
       "url": "https://lineage.17173.com/mob/2.htm",
       "region": "Chinese-language community",
       "version": null
+    },
+    "compendium-dwarf": {
+      "url": "https://lineagecompendium.com/www.lineagecompendium.com/93~monsters.html",
+      "region": "North American original-era archive",
+      "version": null
+    },
+    "compendium-zombie": {
+      "url": "https://lineagecompendium.com/www.lineagecompendium.com/139~monsters.html",
+      "region": "North American original-era archive",
+      "version": null
+    },
+    "compendium-gnoll": {
+      "url": "https://lineagecompendium.com/www.lineagecompendium.com/139~monsters.html",
+      "region": "North American original-era archive",
+      "version": null
+    },
+    "compendium-skeleton-archer": {
+      "url": "https://lineagecompendium.com/www.lineagecompendium.com/140~monsters.html",
+      "region": "North American original-era archive",
+      "version": null
+    },
+    "compendium-ogre": {
+      "url": "https://lineagecompendium.com/www.lineagecompendium.com/160~monsters.html",
+      "region": "North American original-era archive",
+      "version": null
+    },
+    "compendium-imp": {
+      "url": "https://lineagecompendium.com/www.lineagecompendium.com/monsters.html",
+      "region": "North American original-era archive",
+      "version": null
     }
   },
   "records": [
     {
-      "key": "orc", "spriteId": 56, "monsterDataId": null, "status": "candidate",
+      "key": "orc",
+      "spriteId": 56,
+      "monsterDataId": null,
+      "status": "candidate",
       "evidence": [
-        {"source": "compendium-orc", "name": "Orc", "hp": 6, "xp": 5,
-         "dropExamples": ["Orcish Dagger", "Orcish Spear", "Orcish Helm"]},
-        {"source": "cn-2005-08", "name": "妖魔", "hp": 6, "xp": 5}
-      ]
+        {
+          "source": "compendium-orc",
+          "name": "Orc",
+          "hp": 6,
+          "xp": 5,
+          "dropExamples": [
+            "Orcish Dagger",
+            "Orcish Spear",
+            "Orcish Helm"
+          ]
+        },
+        {
+          "source": "cn-2005-08",
+          "name": "妖魔",
+          "hp": 6,
+          "xp": 5
+        }
+      ],
+      "archivedStats": {
+        "source": "compendium-orc",
+        "level": 2,
+        "hp": 6,
+        "mp": 4,
+        "ac": 10,
+        "xp": 5,
+        "dropExamples": [
+          "Orcish Dagger"
+        ]
+      },
+      "useArchivedHpXpInField": true
     },
     {
-      "key": "skeleton-archer", "spriteId": 1096, "monsterDataId": null, "status": "candidate",
+      "key": "skeleton-archer",
+      "spriteId": 1096,
+      "monsterDataId": null,
+      "status": "candidate",
       "evidence": [
-        {"source": "cn-archer", "name": "骷髅弓箭手", "dropExamples": ["弓", "绿色药水", "骨头碎片"]}
-      ]
+        {
+          "source": "cn-archer",
+          "name": "骷髅弓箭手",
+          "dropExamples": [
+            "弓",
+            "绿色药水",
+            "骨头碎片"
+          ]
+        }
+      ],
+      "archivedStats": {
+        "source": "compendium-skeleton-archer",
+        "level": 12,
+        "hp": 80,
+        "mp": 25,
+        "ac": 0,
+        "xp": 145,
+        "dropExamples": []
+      },
+      "useArchivedHpXpInField": true
     },
-    {"key": "zombie", "spriteId": 52, "monsterDataId": null, "status": "pending", "evidence": []},
-    {"key": "ogre", "spriteId": 1020, "monsterDataId": null, "status": "pending", "evidence": []},
-    {"key": "gnoll", "spriteId": 1477, "monsterDataId": null, "status": "pending", "evidence": []},
-    {"key": "imp", "spriteId": 1152, "monsterDataId": null, "status": "pending", "evidence": []},
     {
-      "key": "dwarf", "spriteId": 54, "monsterDataId": null, "status": "candidate",
-      "evidence": [{"source": "cn-2005-08", "name": "侏儒", "hp": 30, "xp": 26}]
+      "key": "zombie",
+      "spriteId": 52,
+      "monsterDataId": null,
+      "status": "pending",
+      "evidence": [],
+      "archivedStats": {
+        "source": "compendium-zombie",
+        "level": 6,
+        "hp": 45,
+        "mp": 12,
+        "ac": 8,
+        "xp": 37,
+        "dropExamples": [
+          "Adena",
+          "Scroll of Teleportation",
+          "Scroll of Resurrection",
+          "Lesser Healing Potion"
+        ]
+      },
+      "useArchivedHpXpInField": true
+    },
+    {
+      "key": "ogre",
+      "spriteId": 1020,
+      "monsterDataId": null,
+      "status": "pending",
+      "evidence": [],
+      "archivedStats": {
+        "source": "compendium-ogre",
+        "level": 28,
+        "hp": 500,
+        "mp": 20,
+        "ac": -18,
+        "xp": 785,
+        "dropExamples": [
+          "Adena",
+          "Blood of Ogre",
+          "Belt of Ogre",
+          "Scroll of Enchant Armor",
+          "Scroll of Enchant Weapon"
+        ]
+      },
+      "useArchivedHpXpInField": false,
+      "holdReason": "High-level mainland monster. Preserve the current island test placement until its combat and spawn are balanced separately."
+    },
+    {
+      "key": "gnoll",
+      "spriteId": 1477,
+      "monsterDataId": null,
+      "status": "pending",
+      "evidence": [],
+      "archivedStats": {
+        "source": "compendium-gnoll",
+        "level": 8,
+        "hp": 60,
+        "mp": 5,
+        "ac": 4,
+        "xp": 65,
+        "dropExamples": []
+      },
+      "useArchivedHpXpInField": true
+    },
+    {
+      "key": "imp",
+      "spriteId": 1152,
+      "monsterDataId": null,
+      "status": "pending",
+      "evidence": [],
+      "archivedStats": {
+        "source": "compendium-imp",
+        "level": 5,
+        "hp": 20,
+        "mp": 40,
+        "ac": 6,
+        "xp": 26,
+        "dropExamples": [
+          "Adena",
+          "Fur"
+        ]
+      },
+      "useArchivedHpXpInField": true
+    },
+    {
+      "key": "dwarf",
+      "spriteId": 54,
+      "monsterDataId": null,
+      "status": "candidate",
+      "evidence": [
+        {
+          "source": "cn-2005-08",
+          "name": "侏儒",
+          "hp": 30,
+          "xp": 26
+        }
+      ],
+      "archivedStats": {
+        "source": "compendium-dwarf",
+        "level": 5,
+        "hp": 30,
+        "mp": 5,
+        "ac": 8,
+        "xp": 26,
+        "dropExamples": [
+          "Adena (outside Elven Forest)",
+          "Dwarvish Roundshield (outside Elven Forest)"
+        ]
+      },
+      "useArchivedHpXpInField": true
     }
   ]
 }

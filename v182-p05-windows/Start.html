@@ -814,6 +814,9 @@ aside>.panel:last-child{display:none}
 #characterStatusLevel{--x:80;--y:15}
 #characterStatusExperience{--x:146;--y:15}
 #characterStatusHp{--x:79;--y:37;color:#f1bfd4}
+#characterEquipmentAc{--x:79;--y:62;color:#dbca9d}
+#a17rInventory .enchant-controls{position:absolute;right:0;top:100%;display:flex;gap:4px;flex-wrap:wrap;padding:4px;background:#231f18;border:1px solid #8d7b57}
+#a17rInventory .enchant-controls button[aria-pressed=true]{outline:2px solid #efc871}
 #characterStatusMp{--x:79;--y:52;color:#c8d9ef}
 #characterStatusStats{
  position:absolute;left:calc(36 / 257 * 100%);top:calc(125 / 336 * 100%);
@@ -1178,6 +1181,7 @@ body.a17r-world #c{height:0;aspect-ratio:auto}
 <output id="characterStatusExperience" aria-label="經驗值"></output>
 <output id="characterStatusHp" aria-label="體力"></output>
 <output id="characterStatusMp" aria-label="魔力"></output>
+<output id="characterEquipmentAc"></output>
 <div id="characterStatusStats" role="group" aria-label="能力值"></div>
 <button id="characterStatusClose" type="submit" autofocus>關閉</button>
 </form>
@@ -1195,6 +1199,7 @@ body.a17r-world #c{height:0;aspect-ratio:auto}
 <script src="./assets/hunt-monster-catalog.js"></script>
 <script src="./assets/local-hunt.js"></script>
 <script src="./assets/full-island-hunt.js"></script>
+<script src="./assets/equipment-enchant.js"></script>
 <script src="./assets/script-3.js"></script>
 <script>
 (function(){

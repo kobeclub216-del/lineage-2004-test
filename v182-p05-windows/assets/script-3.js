@@ -10,9 +10,11 @@ const magicTestMode=visualParams.get('magicTest')==='1';
 const gerengTestMode=visualParams.get('gerengPreview')==='1'&&visualParams.get('gerengTest')==='1';
 // Listed prices are from the undated legacy Pandora guide, not verified 1.82 prices.
 const equipmentCatalog=new Map([
- ['test-weapon',{name:'匕首',slot:'weapon',pandoraPrice:8}],
- ['test-armor',{name:'皮夾克',slot:'armor',pandoraPrice:22}]
+ ['test-weapon',{name:'匕首',slot:'weapon',pandoraPrice:8,safeEnchant:6}],
+ ['test-armor',{name:'皮夾克',slot:'armor',pandoraPrice:22,safeEnchant:4,ac:-1}]
 ]);
+equipmentCatalog.set('orcish-dagger',{name:'Orcish Dagger',slot:'weapon',safeEnchant:6,damage:[2,3],hit:2});
+equipmentCatalog.set('small-shield',{name:'小盾牌',slot:'shield',ac:-1,safeEnchant:4,pandoraPrice:60});
 if(equipmentTestMode)equipmentCatalog.set('test-elven-dagger',{name:'精靈匕首',slot:'weapon'});
 if(equipmentTestMode)for(const [animationWeapon,name] of [['sword','單手劍'],['axe','斧頭'],['bow','弓箭'],['spear','長槍'],['staff','法杖']])equipmentCatalog.set('animation-test-'+animationWeapon,{name:name+'（動畫測試）',slot:'weapon',animationWeapon});
 function equippedAnimationWeapon(character){const item=character?.equipmentItems?.find(record=>record.equipped&&equipmentCatalog.get(record.id)?.slot==='weapon');return equipmentCatalog.get(item?.id)?.animationWeapon||null;}
@@ -22,7 +24,7 @@ function toggleEquipmentItem(character,index){
  if(!Array.isArray(items)||!Number.isInteger(index))return null;
  const item=items[index];
  const entry=equipmentCatalog.get(item?.id);
- if(!entry||!['weapon','armor'].includes(entry.slot))return null;
+ if(!entry||!['weapon','armor','shield'].includes(entry.slot))return null;
  if(entry.jobs&&!entry.jobs.includes(character.job))return null;
  const equipping=!item.equipped;
  const equipmentItems=items.map((record,i)=>{
@@ -37,9 +39,10 @@ function grantEquipmentTestKit(){
  if(!equipmentTestMode||!worldEntered||!player)return false;
  const items=Array.isArray(player.equipmentItems)?player.equipmentItems:[];
  const missing=[...equipmentCatalog.keys()].filter(id=>!items.some(item=>item?.id===id));
- if(!missing.length)return true;
+ if(player.enchantScrolls)return true;
  return commitVillagePlayer({
-  ...player,equipmentItems:[...items,...missing.map(id=>({id,equipped:false}))]
+  ...player,enchantScrolls:player.enchantScrolls??{weapon:10,armor:10},
+  equipmentItems:[...items,...missing.slice(0,Math.max(0,equipmentBagCapacity-items.length)).map(id=>({id,equipped:false}))]
  });
 }
 function changeEquipment(index){
@@ -47,7 +50,38 @@ function changeEquipment(index){
  const next=toggleEquipmentItem(player,index);
  if(next&&commitVillagePlayer(next))update();
 }
+let pendingEnchantKind=null;
+let enchantControls;
+function refreshEnchantControls(){
+ if(!equipmentTestMode||!player)return;
+ enchantControls.replaceChildren();
+ for(const [kind,label] of [['weapon','武器強化卷軸'],['armor','防具強化卷軸']]){
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent=label+' ×'+(player.enchantScrolls?.[kind]??0);
+  button.disabled=!worldEntered||!player.enchantScrolls?.[kind];
+  button.setAttribute('aria-pressed',String(pendingEnchantKind===kind));
+  button.onclick=()=>{
+   pendingEnchantKind=pendingEnchantKind===kind?null:kind;
+   refreshEnchantControls();
+  };
+  enchantControls.append(button);
+ }
+}
+function useEquipmentScroll(index){
+ const kind=pendingEnchantKind;
+ const item=player.equipmentItems?.[index],entry=equipmentCatalog.get(item?.id);
+ const chance=lineageEnchant.odds(entry,item?.enchant??0);
+ if(lineageEnchant.scrollKind(entry)!==kind||chance===null){msg('此裝備無法用此卷軸強化。');return;}
+ if(chance<1&&!confirm('成功率 '+(chance*100).toFixed(1)+'%。失敗會摧毀裝備，確定強化？'))return;
+ const result=lineageEnchant.apply(player,index,kind,equipmentCatalog);
+ if(!result||!commitVillagePlayer(result.character))return;
+ pendingEnchantKind=null;
+ msg(result.success?entry.name+' 強化至 +'+result.level:entry.name+' 強化失敗，裝備已消失。');
+ update();
+}
 function refreshEquipmentBag(){
+ refreshEnchantControls();
  const slots=document.querySelectorAll('#a17rSlots > span');
  const items=Array.isArray(player.equipmentItems)?player.equipmentItems:[];
  for(let slot=2;slot<slots.length;slot++){
@@ -59,18 +93,26 @@ function refreshEquipmentBag(){
    button=document.createElement('button');
    button.type='button';
    button.className='equipment-bag-item';
-   button.onclick=()=>changeEquipment(index);
+   button.onclick=()=>{if(equipmentTestMode&&pendingEnchantKind)useEquipmentScroll(index);else changeEquipment(index);};
    cell.append(button);
   }
   const equipped=item.equipped===true;
-  button.textContent=entry.name;
-  button.title=(equipped?'卸下':'裝備')+' '+entry.name;
+  button.textContent=(item.enchant?'+'+item.enchant+' ':'')+entry.name;
+  button.title=(equipped?'卸下':'裝備')+' '+entry.name+
+   (entry.ac!==undefined?'｜AC '+(entry.ac-(item.enchant??0)):'')+
+   (entry.damage?'｜傷害 '+entry.damage.join('/')+'｜命中 +'+entry.hit:'')+
+   (entry.safeEnchant!==undefined?'｜安定 +'+entry.safeEnchant:'');
   button.setAttribute('aria-label',button.title);
   button.setAttribute('aria-pressed',String(equipped));
   button.disabled=!worldEntered||(localVillageEntered&&!villageProgress());
  }
 }
 
+if(equipmentTestMode){
+ enchantControls=document.createElement('div');
+ enchantControls.className='enchant-controls';
+ document.getElementById('a17rInventory').prepend(enchantControls);
+}
 function visualScaleParam(name){
  const raw=visualParams.get(name);
  if(raw===null)return 1;
@@ -1196,7 +1238,10 @@ function advanceIslandHunt(scene,now){
  if(now<scene.huntImpactAt)return;
  scene.huntImpactAt=null;
  scene.huntReadyAt=scene.huntAttackAt+Math.max(700,villageAttackDuration(scene.attack[0]));
- hitIslandHuntActor(scene,actor,from,now,VILLAGE_TRIAL_DAMAGE);
+ const weapon=player.equipmentItems?.find(item=>item.equipped&&equipmentCatalog.get(item.id)?.slot==='weapon');
+ const maxDamage=equipmentCatalog.get(weapon?.id)?.damage?.[0];
+ const damage=maxDamage?1+Math.floor(Math.random()*maxDamage):VILLAGE_TRIAL_DAMAGE;
+ hitIslandHuntActor(scene,actor,from,now,damage+(weapon?.enchant??0));
 }
 function hitIslandHuntActor(scene,actor,origin,now,damage,reach){
  if(!scene.hunt?.strike(actor,origin,now,damage,reach))return;
@@ -2032,6 +2077,13 @@ function refreshCharacterStatus(){
  get('characterStatusExperience').textContent=get('a17rExp').textContent;
  get('characterStatusHp').textContent=get('a17rHp').textContent;
  get('characterStatusMp').textContent=get('a17rMp').textContent;
+ const armorAc=(player.equipmentItems??[]).reduce((ac,item)=>{
+  const entry=equipmentCatalog.get(item.id);
+  return item.equipped&&entry?.ac!==undefined?ac+entry.ac-(item.enchant??0):ac;
+ },0);
+ const stats=get('characterStatusStats');
+ stats.setAttribute('aria-description','裝備 AC '+armorAc);
+ get('characterEquipmentAc').textContent='裝備 AC '+armorAc;
  get('characterStatusStats').replaceChildren(...creationStatNames.map((label,index)=>{
   const value=document.createElement('output');
   value.setAttribute('aria-label',label.split(' ')[0]);

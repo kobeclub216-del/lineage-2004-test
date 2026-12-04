@@ -1,9 +1,8 @@
 (function(root){
  'use strict';
  // Development encounters. Coordinates use the existing village-to-world bridge.
- // Orc HP/EXP: Lineage Compendium historical archive, monsters.html.
  const zones=[
-  {key:'orc',x:32964,y:32586,aggressive:false,hp:6,xp:5},
+  {key:'orc',x:32964,y:32586,aggressive:false},
   {key:'skeleton-archer',x:32967,y:32588,aggressive:true},
   {key:'zombie',x:32965,y:32591,aggressive:true},
   {key:'ogre',x:32923,y:32588,aggressive:false},
@@ -13,11 +12,14 @@
  ];
  let pack=null;
  async function load(plan,files){
+  const historical=await islandResources.json('./assets/historical-monsters.json');
+  const stats=new Map(historical.records.filter(record=>record.useArchivedHpXpInField)
+   .map(({key,spriteId,archivedStats})=>[key,{spriteId,hp:archivedStats.hp,xp:archivedStats.xp}]));
   const loaded=await root.lineageLocalActors.load({...plan,candidates:plan.candidates.filter(row=>row.kind==='monster')},files);
   const sprites=root.lineageLocalHunt.rosterSprites(loaded.actors);
   if(!sprites.length){loaded.close();throw Error('沒有通過八方向與身分驗證的怪物動畫');}
   pack?.close();
-  pack={sprites,close:loaded.close};
+  pack={sprites,stats,close:loaded.close};
   return {count:sprites.length,rejected:loaded.rejected.length};
  }
  function clear(){pack?.close();pack=null;}
@@ -27,7 +29,9 @@
   const selected=zones.flatMap(zone=>{
    const record=root.lineageHuntMonsterCatalog.find(row=>row.key===zone.key);
    const sprite=byId.get(record.listEntryId);
-   return sprite&&renderer.canWalk(zone.x,zone.y)?[{zone,sprite}]:[];
+   if(!sprite||!renderer.canWalk(zone.x,zone.y))return [];
+   const stats=pack.stats.get(zone.key);
+   return [{zone:stats?.spriteId===sprite.spriteId?{...zone,hp:stats.hp,xp:stats.xp}:zone,sprite}];
   });
   const cells=selected.map(({zone})=>({x:zone.x,y:zone.y}));
   return root.lineageLocalHunt.create(renderer,selected.map(row=>row.sprite),cells,onAttack,

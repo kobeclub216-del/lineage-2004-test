@@ -231,7 +231,7 @@ test('magic test launchers share only the dedicated save and backup across scene
  const section=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end));
  function load(search){
   const c=context([], {localStorage,URLSearchParams,location:{search},alert:assert.fail});
-  vm.runInContext(section('const visualParams=','function visualScaleParam')+
+  vm.runInContext(section('const visualParams=','if(equipmentTestMode){\n enchantControls=')+
    section('const a37Key=','function a37Snapshot'),c);
   return c;
  }
@@ -597,7 +597,7 @@ test('equipment writes to the selected isolated character slot and restores from
  function open(search){
   const c=context([], {URLSearchParams,location:{search},localStorage,
    jobs:{騎士:[16,12,14,8,9,12,4]},msg(){},update(){},worldEntered:true,localVillageEntered:false});
-  vm.runInContext(section('const visualParams=','function visualScaleParam')+
+  vm.runInContext(section('const visualParams=','if(equipmentTestMode){\n enchantControls=')+
    section('const a37Key=','function a37Snapshot'),c);
   vm.runInContext(functionSource('commitVillagePlayer')+
    'let player=a37Slots[0]?.player,drops=[],monsters=[];',c);
@@ -606,12 +606,12 @@ test('equipment writes to the selected isolated character slot and restores from
  const first=open('?equipmentTest=1');
  vm.runInContext("a37Slots[1]={player:{...player,name:'另一位',equipmentItems:[]}};grantEquipmentTestKit();grantEquipmentTestKit();changeEquipment(0);changeEquipment(1);",first);
  const second=open('?equipmentTest=1');
- assert.equal(vm.runInContext("a37Slots[0].player.equipmentItems.map(item=>item.equipped).join(',')",second),'true,true,false,false,false,false,false,false');
+ assert.equal(vm.runInContext("a37Slots[0].player.equipmentItems.map(item=>item.equipped).join(',')",second),'true,true,false,false,false,false,false,false,false,false');
  assert.equal(vm.runInContext('a37Slots[1].player.equipmentItems.length',second),0);
- vm.runInContext('changeEquipment(2)',second);
- assert.equal(vm.runInContext("a37Slots[0].player.equipmentItems.map(item=>item.equipped).join(',')",open('?equipmentTest=1')),'false,true,true,false,false,false,false,false');
- vm.runInContext('changeEquipment(2)',second);
- assert.equal(vm.runInContext('a37Slots[0].player.equipmentItems[2].equipped',open('?equipmentTest=1')),false);
+ vm.runInContext('changeEquipment(4)',second);
+ assert.equal(vm.runInContext("a37Slots[0].player.equipmentItems.map(item=>item.equipped).join(',')",open('?equipmentTest=1')),'false,true,false,false,true,false,false,false,false,false');
+ vm.runInContext('changeEquipment(4)',second);
+ assert.equal(vm.runInContext('a37Slots[0].player.equipmentItems[4].equipped',open('?equipmentTest=1')),false);
  assert.equal(values.get('lineage_182_p01_character_slots'),'[]');
  assert.equal(vm.runInContext('a37Slots[0]',open('')),null);
  assert.equal(vm.runInContext('grantEquipmentTestKit()',open('')),false);
