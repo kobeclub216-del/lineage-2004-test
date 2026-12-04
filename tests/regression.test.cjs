@@ -758,3 +758,13 @@ test('Gereng visit uses a reachable existing teacher cell and returns to the sam
  assert.equal(scope.verifiedTalkingIslandScene,village);
  assert.equal(scope.villageTrial,trial);
 });
+
+test('optional archived death percentages preserve levels and clamp to saved current-level XP',()=>{
+ const c=context(['historicalDeathLoss']);
+ assert.equal(c.historicalDeathLoss(44,500,1000),100);
+ assert.equal(c.historicalDeathLoss(45,500,1000),90);
+ assert.equal(c.historicalDeathLoss(48,500,1000),60);
+ assert.equal(c.historicalDeathLoss(49,500,1000),50);
+ assert.equal(c.historicalDeathLoss(70,12,1000),12);
+ assert.equal(c.historicalDeathLoss(4,0,400),0);
+});

@@ -600,6 +600,19 @@ function localSpriteParams(facing,action){
 function islandSpriteFacing(movement){
  return ['E','SE','S','SW','W','NW','N','NE'].indexOf(movement.getScreenFacing());
 }
+// Optional KR Episode 12 approximation for the existing per-level XP storage.
+function historicalDeathLoss(level,xp,required){
+ if(!Number.isSafeInteger(level)||level<1||!Number.isSafeInteger(xp)||xp<=0||
+    !Number.isSafeInteger(required)||required<=0)return 0;
+ const percent=Math.max(5,Math.min(10,54-level));
+ return Math.min(xp,Math.floor(required*percent/100));
+}
+function applyIslandDeathPenalty(scene){
+ if(!scene?.historicalDeath||!player)return;
+ const loss=historicalDeathLoss(player.lv,player.xp,p03ExpNeeded(player.lv));
+ if(loss&&commitVillagePlayer({...player,xp:player.xp-loss}))
+  msg('死亡損失 EXP '+loss+'（韓版 2003 規則測試）');
+}
 function queueSpriteDeath(ts,revive,movement){
  const facing=movement?islandSpriteFacing(movement):spriteFacing;
  const duration=window.lineageLocalSprites?.duration(localSpriteParams(facing,'death'))||0;
@@ -620,6 +633,14 @@ function loop(ts){if(pendingSpriteDeath){const d=pendingSpriteDeath;if(d.owner!=
     verifiedTalkingIslandStepTo=null;
    }
    verifiedTalkingIslandLastStep=ts;
+  }
+  const liveScene=verifiedTalkingIslandScene;
+  if(liveScene?.fullIsland&&!magicTestMode&&!equipmentTestMode){
+   liveScene.nextMpRecovery??=ts+15000;
+   if(ts>=liveScene.nextMpRecovery){
+    liveScene.nextMpRecovery=ts+15000;
+    if(lineageSelfMagic.recoverMp(player))update();
+   }
   }
   if(villageTrial)advanceVillageTrial(ts);
   if(!pendingSpriteDeath)advanceIslandHunt(verifiedTalkingIslandScene,ts);
@@ -1168,7 +1189,8 @@ function villageDropPosition(camera){
 let villageCastPreview=null;
 function cancelVillageCast(now=performance.now()){
  if(!villageCastPreview)return;
- const release=villageCastPreview.sprite[0].frameEnds[5];
+ const ends=villageCastPreview.sprite[0].frameEnds;
+ const release=ends[5]??ends.at(-1);
  if(now-villageCastPreview.startedAt<release)villageCastPreview=null;
 }
 const GOBLIN=Object.freeze({level:2,hp:3,mp:10,exp:5});
@@ -1195,6 +1217,7 @@ function mountIslandHunt(scene){
   update();
   if(player.hp===0)queueSpriteDeath(performance.now(),()=>{
    player.hp=player.maxHp;
+   applyIslandDeathPenalty(scene);
    scene.movement.spawn(scene.spawn.x,scene.spawn.y);
    activateTalkingIslandScene(scene);
    mountIslandHunt(scene);
@@ -1443,6 +1466,7 @@ function advanceGoblinAttack(trial,movement,ts,inRange){
   return false;
  }
  queueSpriteDeath(ts,()=>{
+ if(verifiedTalkingIslandScene.historicalDeath)applyIslandDeathPenalty(verifiedTalkingIslandScene);
  movement.spawn(trial.home.x,trial.home.y);
  activateTalkingIslandScene(verifiedTalkingIslandScene);
  startVillageTrial(verifiedTalkingIslandScene);
@@ -1577,7 +1601,7 @@ async function loadLocalVillage(spriteBase,trial,visitTeacher){
  const [data,ground,objects,[spriteConfig,actor],attack,goblin,casts,boltImage,dummyImage,pickupSprite,merchantImage]=await Promise.all([
   islandResources.json(shop?'./assets/shop-scene.json':'./assets/village-scene.json'),loadLocalImage(shop?'shop-ground.png':'village-ground.png'),loadLocalImage(shop?'shop-objects.png':'village-objects.png'),
   loadSprite('atlas'),trial?loadSprite('attack'):null,trial?loadLocalImage('goblin.png'):null,
-  castPreview?Promise.all([loadSprite('cast-direction'),loadSprite('cast-no-direction')]):learnedCast?Promise.all([loadSprite('cast-direction')]):null,
+  castPreview?Promise.all([loadSprite('cast-direction'),loadSprite('cast-no-direction')]):learnedCast?Promise.all([loadSprite('cast-direction'),loadSprite('cast-no-direction')]):null,
   castPreview||learnedCast?loadLocalImage('energy-bolt.png'):null,
   castPreview?loadLocalImage('scarecrow.png'):null,
   trial&&pickupAvailable&&visualParams.get('villageProgress')!=='0'?loadSprite('pickup'):null,
@@ -1606,6 +1630,7 @@ async function loadLocalVillage(spriteBase,trial,visitTeacher){
  if(pickupSprite)validateVillageSprite(pickupSprite,'角色拾取');
  for(const cast of casts??[])validateVillageSprite(cast,'法師施法');
  const scene={renderer,movement,actor,spriteConfig,attack,goblin,casts,boltImage,pickupSprite,spawn:data.spawn,fullIsland:Boolean(fullIsland),
+  historicalDeath:Boolean(fullIsland)&&visualParams.get('historicalDeath')==='1'&&!magicTestMode&&!equipmentTestMode,
   merchant:merchantImage?{...merchantPosition,image:merchantImage,width:120,height:120,offsetY:fullIsland?31:32,...(fullIsland?{offsetX:-12}:null)}:null,dummy:dummyImage?{x:32953,y:32568,image:dummyImage,width:45,height:65}:null,imagePixels:new WeakMap()};
  mountIslandHunt(scene);
  return scene;
@@ -1743,7 +1768,17 @@ function advanceVillageCast(now,interrupted=false){
  const cast=villageCastPreview;
  if(!cast)return {casting:false,bolt:null};
  const elapsed=now-cast.startedAt,config=cast.sprite[0];
- const released=elapsed>=config.frameEnds[5];
+ const released=elapsed>=(config.frameEnds[5]??config.frameEnds.at(-1));
+ if(cast.selfSpell&&released&&!cast.impactResolved){
+  cast.impactResolved=true;
+  if(cast.owner===player&&cast.slot===a37ActiveSlot&&cast.scene===verifiedTalkingIslandScene){
+   const next=lineageSelfMagic.cast(player,cast.selfSpell,Date.now());
+   if(next&&commitVillagePlayer(next)){
+    msg('施放'+lineageSelfMagic.spells[cast.selfSpell].name+'。');
+    update();
+   }
+  }
+ }
  if(interrupted&&!released){villageCastPreview=null;return {casting:false,bolt:null};}
  if(interrupted)cast.animationInterrupted=true;
  if(released)resolveVillageBoltImpact(cast,elapsed,now);
@@ -1850,6 +1885,14 @@ function drawFrame(){ctx.clearRect(0,0,canvas.width,canvas.height);
   }):null;
   const playerActor=localFrame?{image:localFrame.img,x:p.x,y:p.y,width:localFrame.img.width,height:localFrame.img.height,offsetX:localFrame.x+localFrame.img.width/2,offsetY:localFrame.y+localFrame.img.height,depth:1}:{image:actor,x:p.x,y:p.y,width,height,offsetY,depth:1,...(sourceRect?{sourceRect}:{})};
   renderer.render({cameraX:c.cameraX,cameraY:c.cameraY,actors,onDraw,player:playerActor});
+  if(window.lineageSelfMagic?.active(player,'light',Date.now())){
+   const foot=renderer.project(p.x,p.y,c.cameraX,c.cameraY);
+   const glow=ctx.createRadialGradient(foot.x,foot.y-14,0,foot.x,foot.y-14,108);
+   glow.addColorStop(0,'rgba(255,232,147,.24)');
+   glow.addColorStop(1,'rgba(255,232,147,0)');
+   ctx.save();ctx.globalCompositeOperation='screen';ctx.fillStyle=glow;
+   ctx.fillRect(foot.x-108,foot.y-122,216,216);ctx.restore();
+  }
   if(enemy&&villageTrial.phase==='fight')labels.push({item:enemy,name:villageTrialTargetLabel(),
    font:'14px sans-serif',point:renderer.project(enemy.x,enemy.y,c.cameraX,c.cameraY),offset:36});
   for(const {item} of draws){
@@ -2083,7 +2126,8 @@ function refreshCharacterStatus(){
  },0);
  const stats=get('characterStatusStats');
  stats.setAttribute('aria-description','裝備 AC '+armorAc);
- get('characterEquipmentAc').textContent='裝備 AC '+armorAc;
+ const spellAc=window.lineageSelfMagic?.active(player,'shield',Date.now())?-1:0;
+ get('characterEquipmentAc').textContent='裝備 AC '+armorAc+(spellAc?'／魔法 AC '+spellAc:'');
  get('characterStatusStats').replaceChildren(...creationStatNames.map((label,index)=>{
   const value=document.createElement('output');
   value.setAttribute('aria-label',label.split(' ')[0]);
@@ -2174,6 +2218,33 @@ document.getElementById('gerengLearnBolt').onclick=()=>{
  if(!document.getElementById('spellbookWindow').hidden)setSpellbookOpen(true);
  update();
 };
+for(const button of document.querySelectorAll('[data-gereng-spell]')){
+ button.onclick=()=>{
+  const teacher=verifiedTalkingIslandScene?.teacher;
+  if(!worldEntered||!teacher||!document.getElementById('gerengDialog').open)return;
+  const {x,y}=verifiedTalkingIslandMovement.position;
+  if(Math.max(Math.abs(x-teacher.x),Math.abs(y-teacher.y))>1)return;
+  const id=button.dataset.gerengSpell,status=document.getElementById('gerengMessage');
+  const result=lineageSelfMagic.learn(player,id);
+  if(!result.player){status.textContent=result.message;return;}
+  if(!commitVillagePlayer(result.player)){status.textContent='儲存失敗。';return;}
+  status.textContent='已學會'+lineageSelfMagic.spells[id].name+'。';
+  update();
+ };
+}
+function castVillageSelfSpell(id){
+ const scene=verifiedTalkingIslandScene;
+ if(!worldEntered||!localVillageEntered||!scene?.casts?.[1]||
+    scene.movement.moving||scene.huntTarget||villageTrial?.target||
+    villageTrial?.pickup||villageCastPreview||pendingSpriteDeath)return;
+ if(!lineageSelfMagic.canCast(player,id)){msg('魔力或體力不足。');update();return;}
+ setVillageSpellTargeting(false);
+ villageCastPreview={selfSpell:id,owner:player,slot:a37ActiveSlot,scene,
+  sprite:scene.casts[1],startedAt:performance.now(),directional:false};
+ setSpellbookOpen(false);
+}
+for(const button of document.querySelectorAll('[data-self-spell]'))
+ button.onclick=()=>castVillageSelfSpell(button.dataset.selfSpell);
 let villageSpellTargeting = false;
 
 function setVillageSpellTargeting(active){
@@ -2237,6 +2308,14 @@ function setSpellbookOpen(open){
   spell.setAttribute('aria-label',spell.title);
  }
 
+ const selfButtons=document.getElementById('selfMagicButtons');
+ if(selfButtons){
+  selfButtons.hidden=!open;
+  for(const button of selfButtons.querySelectorAll('button')){
+   button.hidden=!open||!lineageSelfMagic.knows(player,button.dataset.selfSpell);
+   button.disabled=!scene?.casts?.[1];
+  }
+ }
  const panel=document.getElementById('spellbookWindow');
  const trigger=document.getElementById('a17rSpellbook');
  const restoreFocus=!open&&panel.contains(document.activeElement);
