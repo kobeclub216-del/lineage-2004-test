@@ -1192,11 +1192,14 @@ body.a17r-world #c{height:0;aspect-ratio:auto}
 <script src="./assets/local-actor-sprites.js"></script>
 <script src="./assets/local-island-map.js"></script>
 <script src="./assets/full-island-scene.js"></script>
+<script src="./assets/hunt-monster-catalog.js"></script>
+<script src="./assets/local-hunt.js"></script>
+<script src="./assets/full-island-hunt.js"></script>
 <script src="./assets/script-3.js"></script>
 <script>
 (function(){
  const panel=document.createElement('details');panel.style.cssText='position:fixed;top:4px;right:4px;z-index:2147483641;background:#20271f;color:#e7dfc8;padding:6px;max-width:320px';
- panel.innerHTML='<summary>本機動畫素材（開發）</summary><label>選擇人物或 NPC 素材資料夾 <input type="file" webkitdirectory multiple></label><output aria-live="polite"></output><button type="button">停用本機素材</button>';
+ panel.innerHTML='<summary>本機動畫素材（開發）</summary><label>選擇人物或 NPC／怪物素材資料夾 <input type="file" webkitdirectory multiple></label><output aria-live="polite"></output><button type="button">停用本機素材</button>';
  document.body.append(panel);
  const islandLink=document.createElement('a');
  islandLink.href='./Island-Map.html';
@@ -1235,9 +1238,22 @@ body.a17r-world #c{height:0;aspect-ratio:auto}
    const batch=files.find(f=>f.name==='sprite-batch-plan.json');
    status.textContent='載入中…';
    if(batch){
-    const count=await window.lineageLocalActors.loadVillageNpcs(JSON.parse(await batch.text()),files);
+    const plan=JSON.parse(await batch.text());
+    const jobs=[window.lineageLocalActors.loadVillageNpcs(plan,files)];
+    if(new URLSearchParams(location.search).get('fullIsland')==='1')
+     jobs.push(window.lineageFullIslandHunt.load(plan,files));
+    const [npcs,monsters]=await Promise.allSettled(jobs);
+    const messages=[];
+    if(npcs.status==='fulfilled')messages.push('NPC '+npcs.value+' 組');
+    if(monsters?.status==='fulfilled'){
+     messages.push('狩獵區怪物 '+monsters.value.count+' 組');
+     mountIslandHunt(verifiedTalkingIslandScene);
+     if(villageReturn)mountIslandHunt(villageReturn.scene);
+    }
+    if(!messages.length)throw npcs.reason;
     displayedIslandFrame=null;
-    status.textContent='已載入 '+count+' 組本機 NPC 動畫';
+    status.textContent='已載入 '+messages.join('、');
+    panel.open=false;
     return;
    }
    const manifest=files.find(f=>f.name==='character-manifest.json');
@@ -1247,7 +1263,7 @@ body.a17r-world #c{height:0;aspect-ratio:auto}
    if(await window.lineageLocalSprites.load(JSON.parse(await manifest.text()),mapped))status.textContent='本機人物素材已載入';
   }catch(e){status.textContent=e.message;}finally{input.disabled=clear.disabled=false;}
  };
- clear.onclick=()=>{displayedIslandFrame=null;window.lineageLocalSprites.clear();window.lineageLocalActors.clearVillageNpcs();status.textContent='已停用';input.value='';};
+ clear.onclick=()=>{displayedIslandFrame=null;window.lineageLocalSprites.clear();window.lineageLocalActors.clearVillageNpcs();window.lineageFullIslandHunt.clear();mountIslandHunt(verifiedTalkingIslandScene);if(villageReturn)mountIslandHunt(villageReturn.scene);status.textContent='已停用';input.value='';};
 })();
 </script><script src="./assets/script-4.js"></script><div id="a11EntryStatus" role="status" style="position:fixed;bottom:8px;left:8px;z-index:9000;color:#f2d59b;background:#17110dcc;padding:4px 8px;font:12px sans-serif;pointer-events:none"></div><script src="./assets/script-5.js"></script>
 <style id="a47-entry-style">

@@ -438,7 +438,20 @@ function pathfind(sx,sy,gx,gy){if(!pass(gx,gy))return [];let start=sx+sy*W,goal=
    return;
   }
   const {camera:c}=frame;
+  const scene=verifiedTalkingIslandScene;
+  scene.huntTarget=null;
+  scene.huntImpactAt=null;
   const hit=pickVillageActor(sx,sy);
+  if(hit?.sprite){
+   if(villageTrial){
+    villageTrial.target=null;villageTrial.pickup=false;villageTrial.pickupStartedAt=null;
+    villageTrial.attackPending=false;
+   }
+   scene.huntTarget=hit;
+   scene.huntPathAt=0;
+   movement.cancel();
+   return;
+  }
   if(hit==='teacher'||hit==='merchant'){
    const teacher=hit==='teacher';
    const npc=verifiedTalkingIslandScene[hit];
@@ -536,7 +549,7 @@ window.addEventListener('keydown',e=>{
   e.preventDefault();
  }
  if(e.key==='Escape'&&!villageSpellTargeting&&closeActiveGamePanel()){e.preventDefault();return;}
- if(e.key==='Escape'){setVillageSpellTargeting(false);cancelVillageCast();if(villageTrial){villageTrial.pickup=false;villageTrial.pickupStartedAt=null;villageTrial.target=null;villageTrial.attackStartedAt=-Infinity;villageTrial.attackPending=false;}if(talkingIslandMode()&&worldEntered&&verifiedTalkingIslandMovement)verifiedTalkingIslandMovement.cancel();target=null;if(player)player.path=[];msg('已取消目前的移動或追擊指令');e.preventDefault();}
+ if(e.key==='Escape'){if(verifiedTalkingIslandScene){verifiedTalkingIslandScene.huntTarget=null;verifiedTalkingIslandScene.huntImpactAt=null;}setVillageSpellTargeting(false);cancelVillageCast();if(villageTrial){villageTrial.pickup=false;villageTrial.pickupStartedAt=null;villageTrial.target=null;villageTrial.attackStartedAt=-Infinity;villageTrial.attackPending=false;}if(talkingIslandMode()&&worldEntered&&verifiedTalkingIslandMovement)verifiedTalkingIslandMovement.cancel();target=null;if(player)player.path=[];msg('已取消目前的移動或追擊指令');e.preventDefault();}
  if(e.key==='F1'||e.key==='?'){const help=document.getElementById('desktopGameHelp');help.hidden=!help.hidden;e.preventDefault();}
 });window.addEventListener('keyup',e=>keys[e.key]=false);let pendingSpriteDeath=null;
 function localSpriteParams(facing,action){
@@ -567,6 +580,7 @@ function loop(ts){if(pendingSpriteDeath){const d=pendingSpriteDeath;if(d.owner!=
    verifiedTalkingIslandLastStep=ts;
   }
   if(villageTrial)advanceVillageTrial(ts);
+  if(!pendingSpriteDeath)advanceIslandHunt(verifiedTalkingIslandScene,ts);
   draw();requestAnimationFrame(loop);return;
  }if(!player||!worldEntered){if(worldEntered)draw();requestAnimationFrame(loop);return;}if(player){if(keys.ArrowLeft)cam.x-=350*dt;if(keys.ArrowRight)cam.x+=350*dt;if(keys.ArrowUp)cam.y-=350*dt;if(keys.ArrowDown)cam.y+=350*dt;player.step+=dt;if(target){let o=target.ref;if(target.type==='monster'&&!o.alive)target=null;else{let distance=Math.max(Math.abs(player.x-o.x),Math.abs(player.y-o.y));if(distance<=1){player.path=[];if(target.type==='drop'){spriteFacing=direction8(o.x-player.x,o.y-player.y);spritePickupUntil=ts+340;drops=drops.filter(v=>v!==o);player.pots++;msg('拾取治癒藥水（測試掉落）');target=null;update()}else if(ts>attackTimer){attackTimer=ts+700;spriteFacing=direction8(o.x-player.x,o.y-player.y);spriteAttackUntil=ts+280;o.hp-=8+Math.floor(rand()*9);msg('攻擊 '+o.name+'，造成測試傷害');if(o.hp<=0){o.alive=false;if(rand()<.45)drops.push({x:o.x,y:o.y});p03AwardExp(o);target=null}update()}}else if(player.path.length===0||player.path[player.path.length-1].x!==o.x||player.path[player.path.length-1].y!==o.y)player.path=pathfind(player.x,player.y,o.x,o.y)}}}if(player.step>.17&&player.path.length){player.step=0;let p=player.path.shift();if(pass(p.x,p.y)){spriteFacing=direction8(p.x-player.x,p.y-player.y);spriteMoveFrom={x:player.x,y:player.y};spriteMoveTo={x:p.x,y:p.y};spriteMoveStart=ts;player.x=p.x;player.y=p.y;spriteMovingUntil=ts+SPRITE_STEP_MS;update()}}for(let m of monsters){if(!m.alive)continue;m.cool-=dt;if(Math.max(Math.abs(m.x-player.x),Math.abs(m.y-player.y))<=1&&m.cool<=0){m.cool=2.3;spriteHitUntil=ts+240;player.hp=Math.max(0,player.hp-3);if(player.hp===0){queueSpriteDeath(ts,()=>{player.hp=player.maxHp;player.x=10;player.y=10;player.path=[];target=null;msg('角色倒下，返回起點（測試規則）');update()});break;}update()}}draw();requestAnimationFrame(loop)}function diamond(x,y,fill){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+TW/2,y+TH/2);ctx.lineTo(x,y+TH);ctx.lineTo(x-TW/2,y+TH/2);ctx.closePath();ctx.fillStyle=fill;ctx.fill();/* No visible diamond grid borders; coordinates and collision remain unchanged. */}
 // v0.03 knight animation study: original canvas-drawn sprite, no extracted game assets.
@@ -1125,6 +1139,74 @@ const TRIAL_PLAYER_HP=12;
 const GOBLIN_DAMAGE=3;
 const GOBLIN_ATTACK_FRAMES=goblinAnimation.attack.count;
 const GOBLIN_ATTACK_FRAME_MS=goblinAnimation.attack.ms;
+function mountIslandHunt(scene){
+ if(!scene?.fullIsland)return;
+ scene.huntTarget=null;
+ scene.huntAttackAt=-Infinity;
+ scene.huntImpactAt=null;
+ scene.huntReadyAt=0;
+ scene.hunt=window.lineageFullIslandHunt.create(scene.renderer,actor=>{
+  if(pendingSpriteDeath||player.hp<=0)return;
+  player.hp=Math.max(0,player.hp-GOBLIN_DAMAGE);
+  spriteHitUntil=performance.now()+240;
+  msg(actor.name+'造成 '+GOBLIN_DAMAGE+' 點測試傷害');
+  update();
+  if(player.hp===0)queueSpriteDeath(performance.now(),()=>{
+   player.hp=player.maxHp;
+   scene.movement.spawn(scene.spawn.x,scene.spawn.y);
+   activateTalkingIslandScene(scene);
+   mountIslandHunt(scene);
+   update();
+  },scene.movement);
+ });
+}
+function advanceIslandHunt(scene,now){
+ if(!scene?.hunt)return;
+ const {movement,hunt}=scene;
+ if(now>=(scene.huntTick??0)){
+  scene.huntTick=now+window.lineageLocalHunt.interval;
+  hunt.step(movement.position,now);
+ }
+ if(player.hp<=0)return;
+ const actor=scene.huntTarget;
+ if(!actor||actor.action==='death'){scene.huntTarget=null;return;}
+ const {x,y}=actor.movement.position;
+ const from=movement.position;
+ const touching=scene.renderer.canStep(from.x,from.y,x,y);
+ if(!touching){
+  scene.huntImpactAt=null;
+  if(now>=(scene.huntPathAt??0)){
+   scene.huntPathAt=now+220;
+   if(movement.moveTo(x,y)){
+    movement.route.pop();
+    movement.moving=movement.route.length>0;
+   }
+  }
+  return;
+ }
+ movement.cancel();
+ if(verifiedTalkingIslandStepTo&&now-verifiedTalkingIslandLastStep<VERIFIED_SCENE_STEP_MS)return;
+ if(now<(scene.huntReadyAt??0))return;
+ if(scene.huntImpactAt==null){
+  movement.face(x,y);
+  scene.huntAttackAt=now;
+  const config=scene.attack[0],impact=config.impactFrame??4;
+  scene.huntImpactAt=now+(config.frameEnds?config.frameEnds[impact-1]??0:config.frameDuration*impact);
+ }
+ if(now<scene.huntImpactAt)return;
+ scene.huntImpactAt=null;
+ scene.huntReadyAt=scene.huntAttackAt+Math.max(700,villageAttackDuration(scene.attack[0]));
+ hitIslandHuntActor(scene,actor,from,now,VILLAGE_TRIAL_DAMAGE);
+}
+function hitIslandHuntActor(scene,actor,origin,now,damage,reach){
+ if(!scene.hunt?.strike(actor,origin,now,damage,reach))return;
+ if(actor.action==='death'){
+  scene.huntTarget=null;
+  if(actor.zone.xp)p03ApplyExperience(actor.zone.xp);
+  msg('擊倒 '+actor.name+(actor.zone.xp?'，獲得 EXP '+actor.zone.xp:'（動畫與行為測試）'));
+ }else msg('攻擊 '+actor.name);
+ update();
+}
 function startVillageTrial(scene,position=VILLAGE_TRIAL_ENEMY,home=scene.movement.position){
  if(!scene.renderer.canWalk(position.x,position.y))return false;
  // The isolated magic test must survive two maximum-damage light bolts.
@@ -1162,6 +1244,8 @@ function pickVillageActor(sx,sy,spell=false){
  const targets=new Map();
  if(spell&&scene.dummy)targets.set(scene.dummy,'dummy');
  else if(villageTrial?.phase==='fight')targets.set(frame.enemy,'enemy');
+ if(!scene.dummy||!spell)
+  for(const {item} of frame.draws)if(item.actor?.sprite&&item.actor.action!=='death')targets.set(item,item.actor);
  if(!spell){
   if(scene.teacher)targets.set(scene.teacher,'teacher');
   if(scene.merchant)targets.set(scene.merchant,'merchant');
@@ -1476,8 +1560,10 @@ async function loadLocalVillage(spriteBase,trial,visitTeacher){
  }
  if(pickupSprite)validateVillageSprite(pickupSprite,'角色拾取');
  for(const cast of casts??[])validateVillageSprite(cast,'法師施法');
- return {renderer,movement,actor,spriteConfig,attack,goblin,casts,boltImage,pickupSprite,fullIsland:Boolean(fullIsland),
+ const scene={renderer,movement,actor,spriteConfig,attack,goblin,casts,boltImage,pickupSprite,spawn:data.spawn,fullIsland:Boolean(fullIsland),
   merchant:merchantImage?{...merchantPosition,image:merchantImage,width:120,height:120,offsetY:fullIsland?31:32,...(fullIsland?{offsetX:-12}:null)}:null,dummy:dummyImage?{x:32953,y:32568,image:dummyImage,width:45,height:65}:null,imagePixels:new WeakMap()};
+ mountIslandHunt(scene);
+ return scene;
 }
 async function prepareVerifiedTalkingIslandScene(data){
  const scene=await TalkingIslandLayerRenderer.loadSceneDescriptor(data.sceneDescriptor,verifiedImageLoader);
@@ -1596,6 +1682,12 @@ function resolveVillageBoltImpact(cast,elapsed,now){
  const release=cast.sprite[0].frameEnds[5];
  if((elapsed-release)*24/1000<villageBoltFlightTicks(cast))return;
  cast.impactResolved=true;
+ if(cast.fieldActor){
+  const actor=cast.fieldActor,pos=actor.movement.position;
+  if(pos.x===cast.target.x&&pos.y===cast.target.y)
+   hitIslandHuntActor(cast.scene,actor,cast.origin,now,9+Math.floor(Math.random()*10),8);
+  return;
+ }
  if(villageProgress()&&villageTrial?.phase==='fight'){
   // Taiwan 2.40 fallback: 8 + 1d10 base dice, without unverified 1.82 modifiers.
   const damage=9+Math.floor(Math.random()*10);
@@ -1654,7 +1746,7 @@ function drawFrame(){ctx.clearRect(0,0,canvas.width,canvas.height);
    verifiedTalkingIslandWalkStart=now;
   verifiedTalkingIslandLastScreenFacing=animation.screenFacing;
   verifiedTalkingIslandWasMoving=visuallyMoving;
-  const attackElapsed=now-(villageTrial?.attackStartedAt??-Infinity);
+  const attackElapsed=now-Math.max(villageTrial?.attackStartedAt??-Infinity,verifiedTalkingIslandScene.huntAttackAt??-Infinity);
   const attackDuration=villageAttackDuration(attack?.[0]);
   const attacking=attack&&!animation.moving&&attackElapsed>=0&&attackElapsed<attackDuration;
   const castElapsed=now-(villageCastPreview?.startedAt??-Infinity);
@@ -1685,7 +1777,9 @@ function drawFrame(){ctx.clearRect(0,0,canvas.width,canvas.height);
   const offsetY=height*(1-(spriteConfig?.footAnchorY??1));
   const actors=villageTrialActors(now,goblin),enemy=actors[0];
   if(verifiedTalkingIslandScene.dummy)actors.push(verifiedTalkingIslandScene.dummy);
-  const {merchant,teacher,roof,roofCells}=verifiedTalkingIslandScene;
+  const {merchant,teacher,roof,roofCells,hunt}=verifiedTalkingIslandScene;
+  const huntActors=hunt?window.lineageFullIslandHunt.draws(hunt,now):[];
+  actors.push(...huntActors);
   if(merchant)actors.push(window.lineageLocalActors?.villageNpc(merchant,98,now)??merchant);
   const underRoof=teacher&&roofCells.has(movement.position.x+','+movement.position.y);
   if(teacher)actors.push(underRoof?(window.lineageLocalActors?.villageNpc(teacher,237,now)??teacher):roof);
@@ -1713,6 +1807,15 @@ function drawFrame(){ctx.clearRect(0,0,canvas.width,canvas.height);
   renderer.render({cameraX:c.cameraX,cameraY:c.cameraY,actors,onDraw,player:playerActor});
   if(enemy&&villageTrial.phase==='fight')labels.push({item:enemy,name:villageTrialTargetLabel(),
    font:'14px sans-serif',point:renderer.project(enemy.x,enemy.y,c.cameraX,c.cameraY),offset:36});
+  for(const {item} of draws){
+   if(!item.actor?.sprite||item.actor.action==='death')continue;
+   const point=renderer.project(item.x,item.y,c.cameraX,c.cameraY);
+   const offset=item.height-item.offsetY+4;
+   const name=item.actor.name,font='13px Arial';
+   labels.push({item,name,font,point,offset});
+   ctx.save();ctx.font=font;ctx.textAlign='center';ctx.strokeStyle='#20190e';ctx.lineWidth=3;ctx.fillStyle='#f8df9e';
+   ctx.strokeText(name,point.x,point.y-offset);ctx.fillText(name,point.x,point.y-offset);ctx.restore();
+  }
   displayedIslandFrame={camera:c,enemy,draws,labels};
   if(villageTrial)drawVillageTrial(renderer,c);
   if(underRoof){
@@ -2030,24 +2133,29 @@ function targetVillageSpell(sx,sy){
  const dummy=verifiedTalkingIslandScene?.dummy;
  if(!dummy&&(!villageProgress()||!knowsEnergyBolt(player)))return false;
  const hit=pickVillageActor(sx,sy,true);
- if(hit!==(dummy?'dummy':'enemy'))return false;
- const target=dummy??villageTrial?.position;
+ const fieldActor=hit?.sprite?hit:null;
+ if(!fieldActor&&hit!==(dummy?'dummy':'enemy'))return false;
+ const target=fieldActor?.movement.position??dummy??villageTrial?.position;
  setVillageSpellTargeting(false);
- return playVillageCastPreview(true,target);
+ return playVillageCastPreview(true,target,fieldActor);
 }
 
-function playVillageCastPreview(directional,target=verifiedTalkingIslandScene?.dummy){
+function playVillageCastPreview(directional,target=verifiedTalkingIslandScene?.dummy,fieldActor=null){
  const scene=verifiedTalkingIslandScene;
  const movement=verifiedTalkingIslandMovement;
  if(!worldEntered||!scene?.casts||!target||!player||!movement)return false;
  const preview=target===scene.dummy;
- if(!preview&&(!directional||!villageProgress()||!knowsEnergyBolt(player)||villageTrial.phase!=='fight'))return false;
- if(movement.moving||villageCastPreview||villageTrial?.target||villageTrial?.pickup||
+ if(!preview&&(!directional||!villageProgress()||!knowsEnergyBolt(player)||(!fieldActor&&villageTrial.phase!=='fight')))return false;
+ if(movement.moving||villageCastPreview||scene.huntTarget||villageTrial?.target||villageTrial?.pickup||
     (verifiedTalkingIslandStepFrom&&performance.now()-verifiedTalkingIslandLastStep<VERIFIED_SCENE_STEP_MS))return false;
  const now=performance.now();
  const attackDuration=villageAttackDuration(scene.attack?.[0]);
  if(now-(villageTrial?.attackStartedAt??-Infinity)<attackDuration)return false;
  const origin={...movement.position};
+ if(fieldActor&&(Math.max(Math.abs(origin.x-target.x),Math.abs(origin.y-target.y))>8||
+    !scene.hunt?.clearShot(origin,target))){
+  msg('光箭無法抵達目標。');update();return false;
+ }
  if(directional){
   if(origin.x===target.x&&origin.y===target.y)return false;
   const available=preview?scene.previewMp:player.mp;
@@ -2060,7 +2168,7 @@ function playVillageCastPreview(directional,target=verifiedTalkingIslandScene?.d
   else {player.mp-=ENERGY_BOLT_MP;msg('施放光箭，消耗 3 MP。');}
  }
  villageCastPreview={origin,target:{x:target.x,y:target.y},sprite:scene.casts[directional?0:1],
-  startedAt:now,directional,combat:!preview,facing:movement.getScreenFacing(),encounter:villageTrial,slot:a37ActiveSlot,scene};
+  startedAt:now,directional,combat:!preview,facing:movement.getScreenFacing(),encounter:villageTrial,slot:a37ActiveSlot,scene,fieldActor};
  if(directional)update();
  return true;
 }
@@ -2091,9 +2199,11 @@ document.getElementById('spellbookClose').onclick=()=>setSpellbookOpen(false);
 function selectEnergyBolt(){
  const scene=verifiedTalkingIslandScene;
  if(!worldEntered||!scene?.casts||!(scene.dummy||knowsEnergyBolt(player)))return;
- if(!scene.dummy&&villageTrial?.phase!=='fight'){msg('目前沒有可選的哥布林。');update();return;}
+ if(!scene.dummy&&villageTrial?.phase!=='fight'&&!scene.hunt?.actors.some(actor=>actor.action!=='death')){
+  msg('目前沒有可選的怪物。');update();return;
+ }
  setVillageSpellTargeting(true);
- msg(scene.dummy?'光箭：點選木人，Esc 取消。':'光箭：點選哥布林，Esc 取消。');
+ msg(scene.dummy?'光箭：點選木人，Esc 取消。':'光箭：點選怪物，Esc 取消。');
  update();
 }
 const energyBoltButton=document.getElementById('spellbookEnergyBolt');
